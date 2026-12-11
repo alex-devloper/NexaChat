@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import Icon from "../Icon";
 import { mediaUrl } from "../../lib/api";
 
 type Props = {
@@ -89,7 +90,11 @@ export default function VoiceMessageBubble({ url }: Props) {
         onClick={toggle}
         aria-label={isPlaying ? "Pause voice note" : "Play voice note"}
       >
-        {isPlaying ? "❚❚" : "▶"}
+        {isPlaying ? (
+          <Icon name="pause" size={14} />
+        ) : (
+          <Icon name="play" size={14} />
+        )}
       </button>
 
       <div className="voice-bubble-body">

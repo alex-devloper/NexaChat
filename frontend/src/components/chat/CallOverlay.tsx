@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+
+import Icon from "../Icon";
 import type { Socket } from "socket.io-client";
 
 export type CallMode = "audio" | "video";
@@ -571,7 +573,7 @@ export default function CallOverlay({
             {peerProfilePic ? (
               <img src={peerProfilePic} alt="" />
             ) : (
-              <span>👤</span>
+              <Icon name="user" size={54} strokeWidth={1.2} />
             )}
           </div>
         </div>
@@ -622,7 +624,7 @@ export default function CallOverlay({
             title={muted ? "Unmute" : "Mute"}
             style={{ background: muted ? "#ff3b30" : "#2a3942" }}
           >
-            {muted ? "🔇" : "🎙"}
+            <Icon name="mic" size={24} />
           </button>
           <div className="call-btn-label">{muted ? "Unmute" : "Mute"}</div>
         </div>
@@ -635,7 +637,7 @@ export default function CallOverlay({
               title={cameraOff ? "Camera on" : "Camera off"}
               style={{ background: cameraOff ? "#ff3b30" : "#2a3942" }}
             >
-              {cameraOff ? "📵" : "📹"}
+              <Icon name="video" size={24} />
             </button>
             <div className="call-btn-label">
               {cameraOff ? "Camera on" : "Camera off"}
@@ -650,7 +652,7 @@ export default function CallOverlay({
             title="End call"
             style={{ background: "#ff3b30" }}
           >
-            📴
+            <Icon name="phone" size={24} />
           </button>
           <div className="call-btn-label">End</div>
         </div>

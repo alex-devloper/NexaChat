@@ -3,6 +3,7 @@ import { api, mediaUrl } from "../lib/api";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { openPhotoViewer } from "../lib/photoViewer";
+import Icon from "../components/Icon";
 
 type UserProfile = {
   id: string;
@@ -66,12 +67,12 @@ export default function PublicProfile() {
           fontWeight: 700,
         }}
       >
-        ⬅ Back
+        Back
       </button>
 
       {loading && <p>Loading...</p>}
 
-      {!loading && !user && <p>User not found ❌</p>}
+      {!loading && !user && <p>User not found</p>}
 
       {!loading && user && (
         <div
@@ -109,7 +110,9 @@ export default function PublicProfile() {
                   style={{ width: "100%", height: "100%", objectFit: "cover" }}
                 />
               ) : (
-                <span style={{ fontSize: 40 }}>👤</span>
+                <span style={{ fontSize: 40, color: "var(--text-muted)" }}>
+                  <Icon name="user" size={40} strokeWidth={1.2} />
+                </span>
               )}
             </div>
 
@@ -146,7 +149,7 @@ export default function PublicProfile() {
               color: "var(--text-muted)",
             }}
           >
-            ✅ This is a public profile (view only). You cannot edit other user's
+            This is a public profile (view only). You cannot edit another user's
             profile.
           </div>
         </div>

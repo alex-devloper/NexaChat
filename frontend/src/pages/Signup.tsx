@@ -87,7 +87,7 @@ export default function Signup() {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-brand">
-          <span className="brand-mark">N</span>
+          <span className="brand-mark">A</span>
           <span>AmoraLock</span>
         </div>
 

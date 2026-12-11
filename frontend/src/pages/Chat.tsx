@@ -9,6 +9,7 @@ import VoiceMessageBubble from "../components/chat/VoiceMessageBubble";
 import CallOverlay from "../components/chat/CallOverlay";
 import type { CallMode } from "../components/chat/CallOverlay";
 import Navbar from "../components/Navbar";
+import Icon from "../components/Icon";
 import { disablePush, enablePush } from "../lib/push";
 import { openPhotoViewer } from "../lib/photoViewer";
 import SelectedFileChip from "../components/chat/SelectedFileChip";
@@ -348,14 +349,14 @@ const getFullDP = (dp: string) => mediaUrl(dp);
 
   const getReplyPreview = (text: string) => {
     if (text.startsWith(CALL_MARK)) return callMessageLabel(text);
-    if (text.startsWith(CONTACT_MARK)) return "👤 Contact";
-    if (text.startsWith(LOCATION_MARK)) return "📍 Location";
-    if (text.startsWith("[file-image]")) return "📷 Photo";
-    if (text.startsWith("[file-video]")) return "🎥 Video";
-    if (text.startsWith("[file-pdf]")) return "📄 Document";
-    if (text.startsWith("[file-audio]")) return "🎤 Voice Note";
-    if (text.startsWith(DOC_MARK)) return "📄 Document";
-    if (text.startsWith("[file]")) return "📎 File";
+    if (text.startsWith(CONTACT_MARK)) return "Contact";
+    if (text.startsWith(LOCATION_MARK)) return "Location";
+    if (text.startsWith("[file-image]")) return "Photo";
+    if (text.startsWith("[file-video]")) return "Video";
+    if (text.startsWith("[file-pdf]")) return "Document";
+    if (text.startsWith("[file-audio]")) return "Voice note";
+    if (text.startsWith(DOC_MARK)) return "Document";
+    if (text.startsWith("[file]")) return "File";
     return text.length > 70 ? text.slice(0, 70) + "..." : text;
   };
 
@@ -440,15 +441,15 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   };
 
   const getLastMessageLabel = (text: string) => {
-    if (text.startsWith(CALL_MARK)) return `📞 ${callMessageLabel(text)}`;
-    if (text.startsWith(CONTACT_MARK)) return "👤 Contact";
-    if (text.startsWith(LOCATION_MARK)) return "📍 Location";
-    if (text.startsWith("[file-image]")) return "📷 Photo";
-    if (text.startsWith("[file-video]")) return "🎥 Video";
-    if (text.startsWith("[file-pdf]")) return "📄 Document";
-    if (text.startsWith("[file-audio]")) return "🎤 Voice Note";
-    if (text.startsWith(DOC_MARK)) return "📄 Document";
-    if (text.startsWith("[file]")) return "📎 File";
+    if (text.startsWith(CALL_MARK)) return callMessageLabel(text);
+    if (text.startsWith(CONTACT_MARK)) return "Contact";
+    if (text.startsWith(LOCATION_MARK)) return "Location";
+    if (text.startsWith("[file-image]")) return "Photo";
+    if (text.startsWith("[file-video]")) return "Video";
+    if (text.startsWith("[file-pdf]")) return "Document";
+    if (text.startsWith("[file-audio]")) return "Voice note";
+    if (text.startsWith(DOC_MARK)) return "Document";
+    if (text.startsWith("[file]")) return "File";
     return text;
   };
 
@@ -851,7 +852,7 @@ if (!isCurrentChat) {
             String(m._id) === String(messageId)
               ? {
                   ...m,
-                  text: "🚫 This message was deleted",
+                  text: "This message was deleted",
                   isDeletedForEveryone: true,
                 }
               : m
@@ -1503,7 +1504,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
         String(m._id) === String(msg._id)
           ? {
               ...m,
-              text: "🚫 This message was deleted",
+              text: "This message was deleted",
               isDeletedForEveryone: true,
             }
           : m
@@ -1531,7 +1532,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
               flexShrink: 0,
             }}
           >
-            {outcome === "answered" ? (video ? "🎥" : "📞") : "📵"}
+            <Icon name={outcome === "answered" ? (video ? "video" : "phone") : "ban"} size={15} />
           </span>
 
           <span
@@ -1576,14 +1577,18 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
           target="_blank"
           rel="noreferrer"
         >
-          <span className="doc-card-icon">📄</span>
+                      <span className="doc-card-icon">
+              <Icon name="doc" size={18} />
+            </span>
 
           <span className="doc-card-info">
             <span className="doc-card-name">{doc.name}</span>
             <span className="doc-card-hint">Original quality · Tap to open</span>
           </span>
 
-          <span className="doc-card-dl">⬇</span>
+          <span className="doc-card-dl">
+            <Icon name="download" size={16} />
+          </span>
         </a>
       );
     }
@@ -1591,8 +1596,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (m.text.startsWith("[file-pdf]")) {
       const url = m.text.replace("[file-pdf]", "");
       return (
-        <a href={url} target="_blank" rel="noreferrer">
-          📄 Open Document
+        <a className="inline-file-link" href={url} target="_blank" rel="noreferrer">
+          <Icon name="doc" size={15} />
+          Open document
         </a>
       );
     }
@@ -1605,8 +1611,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (m.text.startsWith("[file]")) {
       const url = m.text.replace("[file]", "");
       return (
-        <a href={url} target="_blank" rel="noreferrer">
-          📎 Download File
+        <a className="inline-file-link" href={url} target="_blank" rel="noreferrer">
+          <Icon name="download" size={15} />
+          Download file
         </a>
       );
     }
@@ -1618,7 +1625,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       return (
         <div className="contact-card">
           <div className="contact-card-avatar">
-            {pic ? <img src={pic} alt="" /> : "👤"}
+            {pic ? <img src={pic} alt="" /> : <Icon name="user" size={18} />}
           </div>
 
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -1646,7 +1653,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       return (
         <div className="location-card">
           <div className="location-card-head">
-            <span className="location-pin">📍</span>
+            <span className="location-pin">
+              <Icon name="pin" size={18} />
+            </span>
             <div>
               <div className="location-card-title">Location</div>
               <div className="location-card-coords">
@@ -1791,7 +1800,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   : "Turn on browser notifications"
               }
             >
-              {notifEnabled ? "🔔 On" : "🔕 Off"}
+              <Icon name={notifEnabled ? "bell" : "bellOff"} size={14} />
+              {notifEnabled ? "On" : "Off"}
             </button>
           </div>
 
@@ -1842,7 +1852,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                           alt=""
                         />
                       ) : (
-                        <span style={{ fontSize: 14 }}>👤</span>
+                        <Icon name="user" size={15} />
                       )}
                     </div>
 
@@ -1893,7 +1903,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     }}
   />
 ) : (
-  <span style={{ fontSize: 16 }}>👤</span>
+  <Icon name="user" size={16} />
 )}
               </div>
 
@@ -1908,7 +1918,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
           {notFound && (
             <p style={{ color: "var(--danger)", marginTop: 10, fontSize: 13 }}>
-              ❌ User not found
+              User not found
             </p>
           )}
 
@@ -1964,7 +1974,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
   }}
 />
                         ) : (
-                          <span style={{ fontSize: 16 }}>👤</span>
+                          <Icon name="user" size={16} />
                         )}
                       </div>
 
@@ -2007,7 +2017,13 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
         {/* RIGHT */}
         <div className="chat-panel">
-          {!selectedUser && <h2>Select a chat</h2>}
+          {!selectedUser && (
+            <div className="chat-empty">
+              <Icon name="chat" size={26} />
+              <h2>Select a chat</h2>
+              <p>Pick a conversation from the list to start messaging.</p>
+            </div>
+          )}
 
           {selectedUser && (
             <>
@@ -2020,7 +2036,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   title="Back to chats"
                   aria-label="Back to chats"
                 >
-                  ←
+                  <Icon name="back" />
                 </button>
 
                 {/* ✅✅✅ DP ADDED IN HEADER (ONLY CHANGE) */}
@@ -2051,7 +2067,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                       }}
                     />
                   ) : (
-                    <span style={{ fontSize: 18 }}>👤</span>
+                    <Icon name="user" size={18} />
                   )}
                 </div>
 
@@ -2084,27 +2100,30 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     type="button"
                     onClick={() => startCall("audio")}
                     title="Audio call"
+                    aria-label="Audio call"
                     className="chat-head-btn"
                   >
-                    📞
+                    <Icon name="phone" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => startCall("video")}
                     title="Video call"
+                    aria-label="Video call"
                     className="chat-head-btn"
                   >
-                    🎥
+                    <Icon name="video" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setChatSettingsOpen(true)}
                     title="Chat settings"
+                    aria-label="Chat settings"
                     className="chat-head-btn"
                   >
-                    ⋮
+                    <Icon name="more" />
                   </button>
                 </div>
               </div>
@@ -2214,7 +2233,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                               cursor: "pointer",
                             }}
                           >
-                            ↩ Reply
+                            Reply
                           </button>
 
                           <button
@@ -2232,7 +2251,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                               cursor: "pointer",
                             }}
                           >
-                            🗑 Delete for me
+                            Delete for me
                           </button>
 
                           {m.self &&
@@ -2254,7 +2273,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                                   color: "red",
                                 }}
                               >
-                                🚫 Delete for everyone
+                                Delete for everyone
                               </button>
                             )}
 
@@ -2273,7 +2292,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                               color: "var(--text-muted)",
                             }}
                           >
-                            ❌ Cancel
+                            Cancel
                           </button>
                         </div>
                       )}
@@ -2360,7 +2379,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                       color: "var(--text-muted)",
                     }}
                   >
-                    ❌
+                    <Icon name="close" size={16} />
                   </button>
                 </div>
               )}
@@ -2469,8 +2488,14 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   disabled={uploading || iBlockedThem}
                   className="send-btn"
                   style={{ height: INPUT_HEIGHT, alignSelf: "flex-end" }}
+                  title="Send message"
+                  aria-label="Send message"
                 >
-                  {uploading ? "Sending…" : "Send"}
+                  {uploading ? (
+                    <span className="send-btn-text">Sending…</span>
+                  ) : (
+                    <Icon name="send" size={17} />
+                  )}
                 </button>
               </div>
 

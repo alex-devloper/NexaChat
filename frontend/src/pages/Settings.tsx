@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
+import Icon from "../components/Icon";
 import { api, mediaUrl } from "../lib/api";
 import { fileToWallpaper } from "../lib/image";
 import { disablePush, enablePush, pushAlreadyEnabled } from "../lib/push";
@@ -99,7 +100,7 @@ export default function Settings() {
       setPrivacyNote(value ? "Last seen is visible to others" : "Last seen is hidden");
     } catch {
       setShowLastSeen(previous);
-      setPrivacyNote("❌ Could not save this setting");
+      setPrivacyNote("Could not save this setting");
     } finally {
       setPrivacyBusy(false);
     }
@@ -123,7 +124,7 @@ export default function Settings() {
         localStorage.setItem("nexachat_alerts", "1");
       }
     } catch {
-      setPushNote("❌ Could not change notification settings");
+      setPushNote("Could not change notification settings");
     } finally {
       setPushBusy(false);
     }
@@ -135,34 +136,34 @@ export default function Settings() {
     setPwdNote("");
 
     if (!pwd.current || !pwd.next) {
-      setPwdNote("❌ Enter your current and new password");
+      setPwdNote("Enter your current and new password");
       return;
     }
 
     if (pwd.next.length < 6) {
-      setPwdNote("❌ New password must be at least 6 characters");
+      setPwdNote("New password must be at least 6 characters");
       return;
     }
 
     if (pwd.next !== pwd.confirm) {
-      setPwdNote("❌ New passwords do not match");
+      setPwdNote("New passwords do not match");
       return;
     }
 
     setPwdBusy(true);
 
     try {
-      const res = await api.post("/api/auth/change-password", {
+      await api.post("/api/auth/change-password", {
         currentPassword: pwd.current,
         newPassword: pwd.next,
       });
 
       setPwd({ current: "", next: "", confirm: "" });
-      setPwdNote(res.data?.message || "✅ Password changed");
+      setPwdNote("Password changed");
     } catch (err) {
       const message =
         (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || "❌ Could not change password";
+          ?.message || "Could not change the password";
       setPwdNote(message);
     } finally {
       setPwdBusy(false);
@@ -173,12 +174,12 @@ export default function Settings() {
     if (!file || wallpaperBusy) return;
 
     if (!file.type.startsWith("image/")) {
-      setWallpaperNote("❌ Please choose an image file");
+      setWallpaperNote("Please choose an image file");
       return;
     }
 
     if (file.size > 15 * 1024 * 1024) {
-      setWallpaperNote("❌ Photo is too large (max 15 MB)");
+      setWallpaperNote("Photo is too large (max 15 MB)");
       return;
     }
 
@@ -188,9 +189,9 @@ export default function Settings() {
     try {
       const dataUrl = await fileToWallpaper(file);
       updateSettings({ wallpaper: "custom", customWallpaper: dataUrl });
-      setWallpaperNote("✅ Wallpaper updated");
+      setWallpaperNote("Wallpaper updated");
     } catch {
-      setWallpaperNote("❌ Could not use this photo, try another one");
+      setWallpaperNote("Could not use this photo, try another one");
     } finally {
       setWallpaperBusy(false);
     }
@@ -204,7 +205,7 @@ export default function Settings() {
   const clearLocalData = () => {
     resetSettings();
     localStorage.removeItem("nexachat_alerts");
-    setDataNote("✅ Local app settings cleared");
+    setDataNote("Local app settings cleared");
   };
 
   const logout = () => {
@@ -226,7 +227,7 @@ export default function Settings() {
 
           <div className="settings-profile">
             <div className="settings-avatar">
-              {avatar ? <img src={avatar} alt="dp" /> : <span>👤</span>}
+              {avatar ? <img src={avatar} alt="dp" /> : <Icon name="user" size={26} />}
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>

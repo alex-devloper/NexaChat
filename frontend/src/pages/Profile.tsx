@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, mediaUrl } from "../lib/api";
 import Navbar from "../components/Navbar";
 import AvatarEditor from "../components/profile/AvatarEditor";
+import Icon from "../components/Icon";
 
 export default function Profile() {
   const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
@@ -34,12 +35,12 @@ export default function Profile() {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setMsg("❌ Please choose an image file");
+      setMsg("Please choose an image file");
       return;
     }
 
     if (file.size > 15 * 1024 * 1024) {
-      setMsg("❌ Photo is too large (max 15 MB)");
+      setMsg("Photo is too large (max 15 MB)");
       return;
     }
 
@@ -88,10 +89,10 @@ export default function Profile() {
 
       // ✅ update UI
       setProfilePic(res.data.user.profilePic || "");
-      setMsg("✅ Profile updated!");
+      setMsg("Profile updated");
     } catch (err) {
       console.log("Save profile error:", err);
-      setMsg("❌ Failed to update profile");
+      setMsg("Could not update the profile");
     } finally {
       setSaving(false);
     }
@@ -110,16 +111,16 @@ export default function Profile() {
 
       const url = res.data?.file?.url;
       if (!url) {
-        setMsg("❌ Upload failed");
+        setMsg("Upload failed");
         return;
       }
 
       // ✅ save uploaded url
       await saveProfile(url);
-      setMsg("✅ Profile photo updated!");
+      setMsg("Profile photo updated");
     } catch (err) {
       console.log("DP upload error:", err);
-      setMsg("❌ Failed to upload photo");
+      setMsg("Could not upload the photo");
     } finally {
       setSaving(false);
     }
@@ -130,7 +131,7 @@ export default function Profile() {
     if (saving) return;
     setProfilePic("");
     await saveProfile("");
-    setMsg("✅ Profile photo removed!");
+    setMsg("Profile photo removed");
   };
 
   return (
@@ -179,7 +180,7 @@ export default function Profile() {
                 style={{ width: "100%", height: "100%", objectFit: "cover" }}
               />
             ) : (
-              <span style={{ fontSize: 40 }}>👤</span>
+              <Icon name="user" size={40} strokeWidth={1.2} />
             )}
           </div>
 
@@ -266,7 +267,7 @@ export default function Profile() {
                 width: "100%",
               }}
             >
-              📷 Take Photo
+              Take Photo
             </button>
 
             <input

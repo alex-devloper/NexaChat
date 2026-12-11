@@ -57,7 +57,7 @@ export default function ForgotPassword() {
         </Link>
 
         <div className="auth-brand">
-          <span className="brand-mark">N</span>
+          <span className="brand-mark">A</span>
           <span>AmoraLock</span>
         </div>
 

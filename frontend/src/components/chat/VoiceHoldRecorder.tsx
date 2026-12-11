@@ -3,6 +3,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import Icon from "../Icon";
 import { api } from "../../lib/api";
 
 type Props = {
@@ -300,7 +301,11 @@ export default function VoiceHoldRecorder({ onSendUrl }: Props) {
             style={{ transform: `translate(${dragX}px, ${dragY}px)` }}
             aria-label={locked ? "Send voice note" : "Recording"}
           >
-            {locked ? "■" : "●"}
+            {locked ? (
+              <span className="voice-stop-square" aria-hidden="true" />
+            ) : (
+              <span className="voice-rec-dot" aria-hidden="true" />
+            )}
           </button>
 
           <span className="voice-timer">{formatDuration(seconds)}</span>
@@ -323,7 +328,7 @@ export default function VoiceHoldRecorder({ onSendUrl }: Props) {
                 onClick={discard}
                 aria-label="Discard recording"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
               <button
                 type="button"
@@ -331,19 +336,19 @@ export default function VoiceHoldRecorder({ onSendUrl }: Props) {
                 onClick={stopAndSend}
                 aria-label="Send voice note"
               >
-                ➤
+                <Icon name="send" size={14} />
               </button>
             </>
           ) : (
             <>
-              <span className="voice-hint">◀ Slide to cancel</span>
+              <span className="voice-hint">Slide to cancel</span>
               <button
                 type="button"
                 className="voice-mini"
                 onClick={lockNow}
                 aria-label="Lock recording"
               >
-                🔒
+                <Icon name="lock" size={14} />
               </button>
             </>
           )}
@@ -361,12 +366,7 @@ export default function VoiceHoldRecorder({ onSendUrl }: Props) {
         onPointerDown={beginHold}
         aria-label="Hold to record a voice note"
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11Z"
-          />
-        </svg>
+        <Icon name="mic" size={18} />
       </button>
 
       {error && (

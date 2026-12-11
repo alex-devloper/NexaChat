@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 
 import AdSlot from "./AdSlot";
+import Icon from "./Icon";
 import { mediaUrl } from "../lib/api";
 import { clearSession } from "../lib/session";
 
@@ -13,6 +14,10 @@ export default function Navbar({ onLogout }: Props) {
 
   const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
   const avatar = mediaUrl(userData.profilePic);
+  const initial = String(userData.name || userData.username || "A")
+    .trim()
+    .charAt(0)
+    .toUpperCase();
 
   const handleLogout = () => {
     onLogout?.();
@@ -29,7 +34,7 @@ export default function Navbar({ onLogout }: Props) {
         onClick={() => navigate("/chat")}
         title="Go to chats"
       >
-        <span className="brand-mark">N</span>
+        <span className="brand-mark">A</span>
         AmoraLock
       </div>
 
@@ -43,7 +48,7 @@ export default function Navbar({ onLogout }: Props) {
           title="Chats"
           aria-label="Chats"
         >
-          💬
+          <Icon name="chat" />
         </button>
 
         <button
@@ -53,7 +58,7 @@ export default function Navbar({ onLogout }: Props) {
           title="Settings"
           aria-label="Settings"
         >
-          ⚙️
+          <Icon name="settings" />
         </button>
 
         <div
@@ -61,7 +66,7 @@ export default function Navbar({ onLogout }: Props) {
           onClick={() => navigate("/profile")}
           title={userData.name ? `${userData.name} · profile` : "Profile"}
         >
-          {avatar ? <img src={avatar} alt="" /> : "👤"}
+          {avatar ? <img src={avatar} alt="" /> : initial}
         </div>
 
         <button type="button" className="nav-logout" onClick={handleLogout}>

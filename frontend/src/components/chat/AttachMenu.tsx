@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import Icon from "../Icon";
+
 export type AttachMode = "media" | "document";
 
 type Props = {
@@ -76,7 +78,7 @@ export default function AttachMenu({
         aria-label="Attach"
         aria-expanded={open}
       >
-        📎
+        <Icon name="attach" />
       </button>
 
       {open && (
@@ -86,7 +88,9 @@ export default function AttachMenu({
             role="menuitem"
             onClick={() => handleFile(mediaRef.current)}
           >
-            <span className="attach-item-icon attach-icon-media">🖼️</span>
+            <span className="attach-item-icon attach-icon-media">
+              <Icon name="image" size={16} />
+            </span>
             <span className="attach-item-text">
               Photos &amp; videos
               <span className="attach-item-hint">Normal quality</span>
@@ -98,7 +102,9 @@ export default function AttachMenu({
             role="menuitem"
             onClick={() => handleFile(documentRef.current)}
           >
-            <span className="attach-item-icon attach-icon-doc">📄</span>
+            <span className="attach-item-icon attach-icon-doc">
+              <Icon name="doc" size={16} />
+            </span>
             <span className="attach-item-text">
               Document
               <span className="attach-item-hint">Original quality</span>
@@ -113,7 +119,9 @@ export default function AttachMenu({
               onContact();
             }}
           >
-            <span className="attach-item-icon attach-icon-contact">👤</span>
+            <span className="attach-item-icon attach-icon-contact">
+              <Icon name="contact" size={16} />
+            </span>
             <span className="attach-item-text">
               Contact
               <span className="attach-item-hint">Share directly</span>
@@ -128,7 +136,9 @@ export default function AttachMenu({
               onLocation();
             }}
           >
-            <span className="attach-item-icon attach-icon-location">📍</span>
+            <span className="attach-item-icon attach-icon-location">
+              <Icon name="pin" size={16} />
+            </span>
             <span className="attach-item-text">
               Location
               <span className="attach-item-hint">Current position</span>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import CallOverlay from "./chat/CallOverlay";
+import Icon from "./Icon";
 import type { CallMode } from "./chat/CallOverlay";
 import { useSocket } from "../lib/socketContext";
 import { notificationsAllowed } from "../lib/push";
@@ -394,7 +395,7 @@ export default function AlertsHost() {
             tabIndex={0}
           >
             <div className="wa-toast-avatar">
-              {t.avatar ? <img src={t.avatar} alt="" /> : "👤"}
+              {t.avatar ? <img src={t.avatar} alt="" /> : <Icon name="user" size={18} />}
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -412,8 +413,9 @@ export default function AlertsHost() {
                 dismiss(t.id);
               }}
               title="Dismiss"
+              aria-label="Dismiss"
             >
-              ✕
+              <Icon name="close" size={14} />
             </button>
           </div>
         ))}
@@ -430,7 +432,11 @@ export default function AlertsHost() {
                 {incomingAvatar ? (
                   <img src={incomingAvatar} alt="" />
                 ) : (
-                  <span>{incoming.callType === "video" ? "🎥" : "👤"}</span>
+                  <Icon
+                    name={incoming.callType === "video" ? "video" : "user"}
+                    size={52}
+                    strokeWidth={1.2}
+                  />
                 )}
               </div>
             </div>
@@ -452,8 +458,9 @@ export default function AlertsHost() {
                 className="call-btn call-btn-decline"
                 onClick={declineCall}
                 title="Decline"
+                aria-label="Decline call"
               >
-                ✕
+                <Icon name="close" size={24} />
               </button>
               <div className="call-btn-label">Decline</div>
             </div>
@@ -464,7 +471,10 @@ export default function AlertsHost() {
                 onClick={acceptCall}
                 title="Accept"
               >
-                {incoming.callType === "video" ? "🎥" : "📞"}
+                <Icon
+                  name={incoming.callType === "video" ? "video" : "phone"}
+                  size={24}
+                />
               </button>
               <div className="call-btn-label">Accept</div>
             </div>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import Icon, { type IconName } from "../Icon";
+
 const MB = 1024 * 1024;
 
 function formatSize(bytes: number): string {
@@ -15,11 +17,11 @@ function titleFor(file: File): string {
   return file.name;
 }
 
-function iconFor(file: File): string {
-  if (file.type.startsWith("video/")) return "🎥";
-  if (file.type.startsWith("audio/")) return "🎤";
-  if (file.type === "application/pdf") return "📄";
-  return "📎";
+function iconFor(file: File): IconName {
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "mic";
+  if (file.type === "application/pdf") return "doc";
+  return "attach";
 }
 
 type Props = {
@@ -54,7 +56,7 @@ export default function SelectedFileChip({ file, as, onRemove }: Props) {
         {showThumb && previewUrl ? (
           <img src={previewUrl} alt="" />
         ) : (
-          <span>{isDocument ? "📄" : iconFor(file)}</span>
+          <Icon name={isDocument ? "doc" : iconFor(file)} size={18} />
         )}
       </div>
 
@@ -75,7 +77,7 @@ export default function SelectedFileChip({ file, as, onRemove }: Props) {
         title="Remove attachment"
         aria-label="Remove attachment"
       >
-        ✕
+        <Icon name="close" size={14} />
       </button>
     </div>
   );

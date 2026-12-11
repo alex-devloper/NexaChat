@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import Icon from "../Icon";
 import { api, mediaUrl } from "../../lib/api";
 
 export type SharedContact = {
@@ -52,7 +53,7 @@ export default function ShareContactModal({
         <div className="contact-modal-head">
           <strong>Share a contact</strong>
           <button type="button" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={15} />
           </button>
         </div>
 
@@ -99,7 +100,7 @@ export default function ShareContactModal({
                       alt=""
                     />
                   ) : (
-                    "👤"
+                    <Icon name="user" size={17} />
                   )}
                 </div>
 
@@ -133,7 +134,7 @@ export default function ShareContactModal({
         {result && (
           <div className="contact-modal-result">
             <div className="contact-card-avatar">
-              {avatar ? <img src={avatar} alt="" /> : "👤"}
+              {avatar ? <img src={avatar} alt="" /> : <Icon name="user" size={17} />}
             </div>
 
             <div style={{ minWidth: 0, flex: 1 }}>

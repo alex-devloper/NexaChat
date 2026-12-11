@@ -128,7 +128,7 @@ export async function enablePush(): Promise<NotificationResult> {
 
     return {
       ok: true,
-      message: "Notifications turned on 🔔",
+      message: "Notifications turned on",
       push: true,
       os: true,
     };

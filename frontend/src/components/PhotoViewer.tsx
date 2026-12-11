@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import Icon from "./Icon";
 import { onPhotoViewerOpen } from "../lib/photoViewer";
 
 const MIN_ZOOM = 1;
@@ -157,7 +158,7 @@ export default function PhotoViewer() {
       <div className="photo-viewer-bar">
         <span>{photo.name}</span>
         <button onClick={close} title="Close">
-          ✕
+          <Icon name="close" size={16} />
         </button>
       </div>
 

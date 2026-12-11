@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import Icon from "../Icon";
 import { mediaUrl } from "../../lib/api";
 
 type Props = {
@@ -56,14 +57,19 @@ export default function ChatSettingsSheet({
 
         <div className="sheet-head">
           <strong>Chat settings</strong>
-          <button type="button" className="sheet-close" onClick={onClose}>
-            ✕
+          <button
+            type="button"
+            className="sheet-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <Icon name="close" size={14} />
           </button>
         </div>
 
         <button type="button" className="sheet-contact" onClick={onViewProfile}>
           <div className="chat-avatar">
-            {avatar ? <img src={avatar} alt="" /> : "👤"}
+            {avatar ? <img src={avatar} alt="" /> : <Icon name="user" size={18} />}
           </div>
           <div style={{ minWidth: 0, flex: 1, textAlign: "left" }}>
             <div className="chat-name">{user.name}</div>
