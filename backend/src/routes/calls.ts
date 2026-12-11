@@ -10,6 +10,7 @@ const router = Router();
  * are fetched here so the browser never holds a long-lived key.
  *
  * Supported providers, picked by whichever env pair is set:
+ *   TURNIX_API_TOKEN                            (free 10 GB per month, no card)
  *   METERED_DOMAIN + METERED_API_KEY            (free 20 GB per month)
  *   CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN
  * With none set, only STUN is returned and calls stay LAN-only.
@@ -35,6 +36,8 @@ const METERED_API_KEY = trim(process.env.METERED_API_KEY);
 
 const CLOUDFLARE_TURN_KEY_ID = trim(process.env.CLOUDFLARE_TURN_KEY_ID);
 const CLOUDFLARE_TURN_API_TOKEN = trim(process.env.CLOUDFLARE_TURN_API_TOKEN);
+
+const TURNIX_API_TOKEN = trim(process.env.TURNIX_API_TOKEN);
 
 // A relay credential is reusable, and both providers bill per relayed GB, so
 // one fetch is shared by every user until it nearly expires.
@@ -88,6 +91,29 @@ async function fetchMetered(): Promise<IceServer[]> {
     }));
 }
 
+async function fetchTurnix(): Promise<IceServer[]> {
+  if (!TURNIX_API_TOKEN) return [];
+
+  const response = await fetch("https://turnix.io/api/v1/credentials/ice", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${TURNIX_API_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ttl: Math.floor(CACHE_TTL_MS / 1000) + 300 }),
+    signal: AbortSignal.timeout(6000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Turnix returned ${response.status}`);
+  }
+
+  const data = (await response.json()) as { iceServers?: IceServer | IceServer[] };
+  if (!data.iceServers) return [];
+
+  return Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers];
+}
+
 async function fetchCloudflare(): Promise<IceServer[]> {
   if (!CLOUDFLARE_TURN_KEY_ID || !CLOUDFLARE_TURN_API_TOKEN) return [];
 
@@ -119,7 +145,7 @@ async function fetchCloudflare(): Promise<IceServer[]> {
 }
 
 async function loadRelayServers(): Promise<IceServer[]> {
-  const providers = [fetchMetered, fetchCloudflare];
+  const providers = [fetchTurnix, fetchMetered, fetchCloudflare];
 
   for (const provider of providers) {
     try {
