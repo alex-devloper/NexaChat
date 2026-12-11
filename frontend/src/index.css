@@ -1502,13 +1502,15 @@ label.settings-btn[data-busy="true"] {
 
 .call-actions {
   display: flex;
-  gap: 56px;
+  gap: 28px;
   align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .call-btn {
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   border: none;
   cursor: pointer;
@@ -1517,6 +1519,18 @@ label.settings-btn[data-busy="true"] {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.call-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.call-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .call-btn-decline {
@@ -1547,7 +1561,8 @@ label.settings-btn[data-busy="true"] {
 .call-btn-label {
   margin-top: 8px;
   font-size: 12px;
-  color: #8696a0;
+  font-weight: 600;
+  color: #aebac1;
 }
 
 /* =========================================

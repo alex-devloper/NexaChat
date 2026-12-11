@@ -618,7 +618,7 @@ export default function CallOverlay({
             title={muted ? "Unmute" : "Mute"}
             style={{ background: muted ? "#ff3b30" : "#2a3942" }}
           >
-            <Icon name="mic" size={24} />
+            <Icon name={muted ? "micOff" : "mic"} size={28} />
           </button>
           <div className="call-btn-label">{muted ? "Unmute" : "Mute"}</div>
         </div>
@@ -630,7 +630,7 @@ export default function CallOverlay({
             title={speakerOn ? "Earpiece" : "Speaker"}
             style={{ background: speakerOn ? "#17b978" : "#2a3942" }}
           >
-            <Icon name="speaker" size={24} />
+            <Icon name="speaker" size={28} />
           </button>
           <div className="call-btn-label">{speakerOn ? "Speaker" : "Earpiece"}</div>
         </div>
@@ -643,7 +643,7 @@ export default function CallOverlay({
               title={cameraOff ? "Camera on" : "Camera off"}
               style={{ background: cameraOff ? "#ff3b30" : "#2a3942" }}
             >
-              <Icon name="video" size={24} />
+              <Icon name="video" size={28} />
             </button>
             <div className="call-btn-label">
               {cameraOff ? "Camera on" : "Camera off"}
@@ -660,7 +660,7 @@ export default function CallOverlay({
               disabled={switchingCamera}
               style={{ background: "#2a3942", opacity: switchingCamera ? 0.6 : 1 }}
             >
-              <Icon name="flip" size={24} />
+              <Icon name="flip" size={28} />
             </button>
             <div className="call-btn-label">Flip</div>
           </div>
@@ -673,7 +673,7 @@ export default function CallOverlay({
             title="End call"
             style={{ background: "#ff3b30" }}
           >
-            <Icon name="phone" size={24} />
+            <Icon name="phone" size={28} />
           </button>
           <div className="call-btn-label">End</div>
         </div>
