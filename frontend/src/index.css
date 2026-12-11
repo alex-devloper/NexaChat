@@ -2837,6 +2837,22 @@ svg {
   font-weight: 700;
 }
 
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: block;
+  flex: 0 0 auto;
+  box-shadow: 0 4px 14px rgba(23, 185, 120, 0.28);
+}
+
+.auth-brand .brand-logo,
+.splash .brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;

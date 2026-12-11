@@ -57,7 +57,7 @@ export default function ForgotPassword() {
         </Link>
 
         <div className="auth-brand">
-          <span className="brand-mark">N</span>
+          <img className="brand-logo" src="/nexachat-logo.svg" alt="" />
           <span className="brand-name">NexaChat</span>
         </div>
 

@@ -2,12 +2,85 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NexaChat</title>
+
+    <title>NexaChat — Private Chat, Voice & Video Calls</title>
+    <meta
+      name="description"
+      content="NexaChat is a fast, private messaging app with instant chat, voice calls and video calls. Create a free account and start talking in seconds."
+    />
+    <meta name="keywords" content="NexaChat, nexa chat, private chat app, voice call app, video call app, free messaging app" />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="NexaChat" />
+    <meta name="theme-color" content="#17b978" />
+
+    <link rel="canonical" href="https://nexa-chat-beige.vercel.app/" />
+    <link rel="icon" type="image/svg+xml" href="/nexachat-logo.svg" />
+    <link rel="apple-touch-icon" href="/nexachat-logo.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NexaChat" />
+    <meta property="og:title" content="NexaChat — Private Chat, Voice & Video Calls" />
+    <meta
+      property="og:description"
+      content="Fast, private messaging with voice and video calls. Free to join, no app store needed."
+    />
+    <meta property="og:url" content="https://nexa-chat-beige.vercel.app/" />
+    <meta property="og:image" content="https://nexa-chat-beige.vercel.app/og-image.jpg" />
+    <meta property="og:image:width" content="1392" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="NexaChat app icon on a dark background" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NexaChat — Private Chat, Voice & Video Calls" />
+    <meta
+      name="twitter:description"
+      content="Fast, private messaging with voice and video calls. Free to join, no app store needed."
+    />
+    <meta name="twitter:image" content="https://nexa-chat-beige.vercel.app/og-image.jpg" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://nexa-chat-beige.vercel.app/#org",
+            "name": "NexaChat",
+            "url": "https://nexa-chat-beige.vercel.app/",
+            "logo": "https://nexa-chat-beige.vercel.app/nexachat-logo.svg",
+            "description": "NexaChat is a private messaging app with chat, voice calls and video calls."
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://nexa-chat-beige.vercel.app/#site",
+            "name": "NexaChat",
+            "alternateName": ["Nexa Chat", "NexaChat app"],
+            "url": "https://nexa-chat-beige.vercel.app/",
+            "publisher": { "@id": "https://nexa-chat-beige.vercel.app/#org" }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "NexaChat",
+            "url": "https://nexa-chat-beige.vercel.app/",
+            "applicationCategory": "CommunicationApplication",
+            "operatingSystem": "Web, Android, iOS",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>NexaChat</h1>
+      <p>
+        NexaChat is a private messaging app with instant chat, voice calls and
+        video calls. Turn on JavaScript to use the app.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NexaChat">
+  <defs>
+    <linearGradient id="nxGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2ee59d" />
+      <stop offset="0.55" stop-color="#17b978" />
+      <stop offset="1" stop-color="#0b7a52" />
+    </linearGradient>
+    <linearGradient id="nxShine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28" />
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="nxInk" gradientUnits="userSpaceOnUse" x1="200" y1="182" x2="312" y2="292">
+      <stop offset="0" stop-color="#149468" />
+      <stop offset="1" stop-color="#0a5c3e" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="120" fill="url(#nxGrad)" />
+  <rect width="512" height="300" rx="120" fill="url(#nxShine)" />
+
+  <path d="M168 128h176a64 64 0 0 1 64 64v80a64 64 0 0 1-64 64H246l-88 56v-56h10a64 64 0 0 1-64-64v-80a64 64 0 0 1 64-64Z" fill="#ffffff" />
+
+  <g fill="none" stroke="url(#nxInk)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M200 182V292"></path>
+    <path d="M200 182L312 292"></path>
+    <path d="M312 182V292"></path>
+  </g>
+</svg>

@@ -51,7 +51,7 @@ export default function Login() {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-brand">
-          <span className="brand-mark">N</span>
+          <img className="brand-logo" src="/nexachat-logo.svg" alt="" />
           <span className="brand-name">NexaChat</span>
         </div>
 

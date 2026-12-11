@@ -1,5 +1,3 @@
-import nexachatLogo from "../assets/logo/nexachat-logo.png";
-
 const Splash = () => {
   return (
     <div
@@ -13,10 +11,10 @@ const Splash = () => {
       }}
     >
       <img
-        src={nexachatLogo}
+        src="/nexachat-logo.svg"
         alt="NexaChat"
         style={{
-          height: "48px",
+          height: "56px",
           objectFit: "contain",
         }}
       />

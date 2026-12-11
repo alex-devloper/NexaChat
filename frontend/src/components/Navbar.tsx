@@ -34,7 +34,7 @@ export default function Navbar({ onLogout }: Props) {
         onClick={() => navigate("/chat")}
         title="Go to chats"
       >
-        <span className="brand-mark">N</span>
+        <img className="brand-logo" src="/nexachat-logo.svg" alt="" />
         <span className="brand-name">NexaChat</span>
       </div>
 
