@@ -1,41 +1,43 @@
-import { useEffect, useRef, useState } from "react";
-import WaveSurfer from "wavesurfer.js";
+import {
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { api } from "../../lib/api";
 
 type Props = {
-  onSendUrl: (audioUrlWithDur: string) => void; // ✅ url|DUR=xx
+  onSendUrl: (audioUrlWithDur: string) => void; // url|DUR=xx
 };
 
+const MAX_SECONDS = 300;
+const CANCEL_PX = 120; // slide left this far to throw the clip away
+const LOCK_PX = 80; // slide up this far to keep recording hands-free
+const TAP_MS = 350; // a shorter press locks instead of sending
+
+type Phase = "idle" | "recording" | "sending";
+type PendingAction = "send" | "lock" | "cancel";
+
 export default function VoiceHoldRecorder({ onSendUrl }: Props) {
-  const [isHolding, setIsHolding] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-
-  const [audioUrl, setAudioUrl] = useState<string>("");
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState("");
-  const MAX_SECONDS = 300;
-  const stopRef = useRef<() => void>(() => {});
-
-  // ✅ TIMER
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [locked, setLocked] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const timerRef = useRef<number | null>(null);
-
-  // ✅ slide to cancel + lock
+  const [error, setError] = useState("");
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
-  const startXRef = useRef<number>(0);
-  const startYRef = useRef<number>(0);
-  const cancelledRef = useRef(false);
 
-  const [isLocked, setIsLocked] = useState(false);
+  const secondsRef = useRef(0);
+  const startXRef = useRef(0);
+  const startYRef = useRef(0);
+  const downAtRef = useRef(0);
+  const readyRef = useRef(false);
+  const lockedRef = useRef(false);
+  const cancelledRef = useRef(false);
+  const pendingRef = useRef<PendingAction | null>(null);
+  const stopTimerRef = useRef<number | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
-
-  const waveContainerRef = useRef<HTMLDivElement | null>(null);
-  const waveSurferRef = useRef<WaveSurfer | null>(null);
 
   const formatDuration = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -43,90 +45,104 @@ export default function VoiceHoldRecorder({ onSendUrl }: Props) {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  // ✅ init wavesurfer
-  useEffect(() => {
-    if (!waveContainerRef.current) return;
-
-    waveSurferRef.current = WaveSurfer.create({
-      container: waveContainerRef.current,
-      waveColor: "#999",
-      progressColor: "#25D366",
-      cursorColor: "transparent",
-      height: 40,
-      barWidth: 2,
-      barGap: 2,
-      normalize: true,
-    });
-
-    return () => {
-      waveSurferRef.current?.destroy();
-      waveSurferRef.current = null;
-    };
-  }, []);
-
-  // ✅ load preview
-  useEffect(() => {
-    if (audioUrl && waveSurferRef.current) {
-      waveSurferRef.current.load(audioUrl);
-    }
-  }, [audioUrl]);
-
-  const stopTimer = () => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const startTimer = () => {
-    setSeconds(0);
-    timerRef.current = window.setInterval(() => {
-      setSeconds((prev) => {
-        const next = prev + 1;
-        // Long recordings fail the 25 MB upload, so stop at 5 minutes.
-        if (next >= MAX_SECONDS) stopRef.current();
-        return next;
-      });
-    }, 1000);
-  };
-
-  const cancelAll = () => {
-    setAudioBlob(null);
-    setAudioUrl("");
-    setIsHolding(false);
-    setIsRecording(false);
-    setDragX(0);
-    setDragY(0);
-    setIsLocked(false);
-
-    stopTimer();
-    setSeconds(0);
-
-    chunksRef.current = [];
-
+  const releaseStream = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
   };
 
-  const start = async () => {
+  const clearClock = () => {
+    if (stopTimerRef.current) {
+      window.clearInterval(stopTimerRef.current);
+      stopTimerRef.current = null;
+    }
+  };
+
+  const reset = () => {
+    clearClock();
+    releaseStream();
+    mediaRecorderRef.current = null;
+    chunksRef.current = [];
+    secondsRef.current = 0;
+    readyRef.current = false;
+    lockedRef.current = false;
+    cancelledRef.current = false;
+    pendingRef.current = null;
+    setSeconds(0);
+    setLocked(false);
+    setDragX(0);
+    setDragY(0);
+    setPhase("idle");
+  };
+
+  const upload = async (blob: Blob, duration: number) => {
+    setPhase("sending");
     try {
-      cancelledRef.current = false;
+      const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+      const formData = new FormData();
+      formData.append("file", blob, `voice-${Date.now()}.${ext}`);
+
+      const res = await api.post("/api/upload", formData);
+      const finalUrl = res.data?.file?.url;
+
+      if (!finalUrl) {
+        setError("Could not send the voice note. Please try again.");
+        setPhase("idle");
+        return;
+      }
+
+      onSendUrl(`${finalUrl}|DUR=${duration}`);
+      setPhase("idle");
+    } catch (err) {
+      console.log(err);
+      setError("Could not send the voice note. Please try again.");
+      setPhase("idle");
+    }
+  };
+
+  const stopRecording = () => {
+    clearClock();
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") rec.stop();
+    else if (pendingRef.current === "cancel") reset();
+  };
+
+  const lockNow = () => {
+    lockedRef.current = true;
+    setLocked(true);
+    setDragX(0);
+    setDragY(0);
+  };
+
+  const applyPending = () => {
+    const action = pendingRef.current;
+    if (!action) return;
+    pendingRef.current = null;
+    if (action === "lock") lockNow();
+    if (action === "send") stopRecording();
+    if (action === "cancel") {
+      cancelledRef.current = true;
+      stopRecording();
+    }
+  };
+
+  const startRecording = async () => {
+    try {
+      setError("");
       chunksRef.current = [];
+      cancelledRef.current = false;
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
 
-      // ✅ FIX: choose supported mime
-      const mimeType =
-        MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-          ? "audio/webm;codecs=opus"
-          : MediaRecorder.isTypeSupported("audio/webm")
-          ? "audio/webm"
-          : MediaRecorder.isTypeSupported("audio/mp4")
-          ? "audio/mp4"
-          : "";
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : "";
 
       const recorder = mimeType
         ? new MediaRecorder(stream, { mimeType })
@@ -134,279 +150,230 @@ export default function VoiceHoldRecorder({ onSendUrl }: Props) {
 
       mediaRecorderRef.current = recorder;
 
-      setIsRecording(true);
-      startTimer();
-
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
       };
 
       recorder.onstop = () => {
-        stopTimer();
-        setIsRecording(false);
-
-        // cancelled → no preview
-        if (cancelledRef.current) {
-          cancelAll();
-          return;
-        }
-
-        if (chunksRef.current.length === 0) {
-          setError("Recording failed — check your microphone and try again");
-          cancelAll();
-          return;
-        }
-
+        clearClock();
+        const duration = secondsRef.current;
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || "audio/webm",
         });
+        const failed = chunksRef.current.length === 0;
+        const wasCancelled = cancelledRef.current;
 
-        setAudioBlob(blob);
-        setAudioUrl(URL.createObjectURL(blob));
+        releaseStream();
+        setPhase("idle");
+        setLocked(false);
+        lockedRef.current = false;
+        readyRef.current = false;
+        setDragX(0);
+        setDragY(0);
+        setSeconds(0);
+        secondsRef.current = 0;
+        chunksRef.current = [];
 
-        stream.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
+        if (wasCancelled) return;
+
+        if (failed) {
+          setError("Recording failed — check your microphone and try again");
+          return;
+        }
+
+        void upload(blob, duration);
       };
 
       recorder.start();
+      readyRef.current = true;
+      setPhase("recording");
+
+      setSeconds(0);
+      secondsRef.current = 0;
+      stopTimerRef.current = window.setInterval(() => {
+        secondsRef.current += 1;
+        setSeconds(secondsRef.current);
+        if (secondsRef.current >= MAX_SECONDS) stopRecording();
+      }, 1000);
+
+      applyPending();
     } catch (err) {
       console.log(err);
       setError("Microphone permission is required to record a voice note");
-      cancelAll();
+      reset();
     }
   };
 
-  const stop = () => {
-    stopTimer();
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== "inactive") rec.stop();
-  };
-
-  stopRef.current = stop;
-
-  // ✅ Upload + Send (FIXED DURATION)
-  const uploadAndSend = async () => {
-    if (!audioBlob) return;
-
-    try {
-      setUploading(true);
-
-      const ext = audioBlob.type.includes("mp4") ? "mp4" : "webm";
-
-      const formData = new FormData();
-      formData.append("file", audioBlob, `voice-${Date.now()}.${ext}`);
-
-      const res = await api.post("/api/upload", formData);
-
-      const finalUrl = res.data?.file?.url;
-      if (!finalUrl) {
-        setError("Could not send the voice note. Please try again.");
-        return;
-      }
-
-      // ✅ ✅ FIX: use TIMER duration (100% correct)
-      const dur = seconds;
-
-      // ✅ send: url|DUR=12
-      onSendUrl(`${finalUrl}|DUR=${dur}`);
-
-      cancelAll();
-    } catch (err) {
-      console.log(err);
-      setError("Could not send the voice note. Please try again.");
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  // ✅ HOLD START
-  const handleHoldStart = (x: number, y: number) => {
-    if (audioUrl) return;
-    setError("");
-    setIsHolding(true);
-    setIsLocked(false);
-    setDragX(0);
-    setDragY(0);
-    startXRef.current = x;
-    startYRef.current = y;
-    start();
-  };
-
-  // ✅ HOLD MOVE (slide cancel / lock)
-  const handleHoldMove = (x: number, y: number) => {
-    if (!isRecording) return;
+  const onDrag = (x: number, y: number) => {
+    if (!readyRef.current || lockedRef.current) return;
 
     const dx = x - startXRef.current;
     const dy = y - startYRef.current;
 
-    setDragX(dx);
-    setDragY(dy);
+    setDragX(Math.max(0, dx));
+    setDragY(Math.min(0, dy));
 
-    // lock
-    if (!isLocked && dy < -80) {
-      setIsLocked(true);
-      setIsHolding(false);
-      setDragX(0);
-      setDragY(0);
+    if (dy < -LOCK_PX) {
+      lockNow();
       return;
     }
 
-    // cancel
-    if (!isLocked && dx < -120) {
+    if (dx < -CANCEL_PX) {
       cancelledRef.current = true;
-      stop();
+      pendingRef.current = null;
+      stopRecording();
     }
   };
 
-  // ✅ HOLD END
-  const handleHoldEnd = () => {
-    if (!isHolding) return;
+  /* Release sends the clip, like WhatsApp. A short tap keeps recording. */
+  const onRelease = () => {
+    if (lockedRef.current) return;
+    if (cancelledRef.current) return;
 
-    setIsHolding(false);
-    setDragX(0);
-    setDragY(0);
+    const held = Date.now() - downAtRef.current;
+    const action: PendingAction = held < TAP_MS ? "lock" : "send";
 
-    if (isLocked) return;
-    if (!cancelledRef.current) stop();
+    if (!readyRef.current) {
+      pendingRef.current = action;
+      return;
+    }
+
+    if (action === "lock") lockNow();
+    else stopRecording();
   };
 
-  const stopLockedRecording = () => {
-    if (!isLocked) return;
-    stop();
-    setIsLocked(false);
+  const beginHold = (e: ReactPointerEvent) => {
+    if (phase !== "idle") return;
+
+    startXRef.current = e.clientX;
+    startYRef.current = e.clientY;
+    downAtRef.current = Date.now();
+    pendingRef.current = null;
+    void startRecording();
+
+    const move = (ev: PointerEvent) => onDrag(ev.clientX, ev.clientY);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      onRelease();
+    };
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
-  return (
-    <div style={{ width: "100%", marginTop: 10 }}>
-      {/* Preview */}
-      {audioUrl ? (
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <div ref={waveContainerRef} style={{ flex: 1 }} />
+  const stopAndSend = () => {
+    pendingRef.current = null;
+    stopRecording();
+  };
 
-          <span style={{ fontWeight: "bold", color: "var(--text-muted)", minWidth: 55 }}>
-            {formatDuration(seconds)}
-          </span>
+  const discard = () => {
+    cancelledRef.current = true;
+    stopRecording();
+  };
 
-          <button
-            onClick={cancelAll}
-            disabled={uploading}
-            style={{
-              padding: "8px 10px",
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              cursor: "pointer",
-              background: "var(--surface-2)",
-            }}
-          >
-            ❌
-          </button>
-
-          <button
-            onClick={uploadAndSend}
-            disabled={uploading}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "none",
-              cursor: "pointer",
-              background: uploading ? "gray" : "#25D366",
-              color: "#04140d",
-              fontWeight: "bold",
-            }}
-          >
-            {uploading ? "Sending..." : "✅ Send"}
-          </button>
+  /* ---------------- sending ---------------- */
+  if (phase === "sending") {
+    return (
+      <div className="voice-panel">
+        <div className="voice-live">
+          <span className="voice-spinner" aria-hidden="true" />
+          <span className="voice-timer quiet">Sending…</span>
+          <span className="voice-grow" />
+          <span className="voice-hint">Voice note</span>
         </div>
-      ) : (
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      </div>
+    );
+  }
+
+  /* ---------------- recording ---------------- */
+  if (phase === "recording") {
+    return (
+      <div className="voice-panel">
+        <div className={`voice-live${locked ? " locked" : ""}`}>
           <button
-            onMouseDown={(e) => handleHoldStart(e.clientX, e.clientY)}
-            onMouseMove={(e) => isHolding && handleHoldMove(e.clientX, e.clientY)}
-            onMouseUp={handleHoldEnd}
-            onMouseLeave={() => isHolding && handleHoldEnd()}
-            onTouchStart={(e) =>
-              handleHoldStart(e.touches[0].clientX, e.touches[0].clientY)
-            }
-            onTouchMove={(e) =>
-              handleHoldMove(e.touches[0].clientX, e.touches[0].clientY)
-            }
-            onTouchEnd={handleHoldEnd}
-            style={{
-              padding: "10px 14px",
-              borderRadius: 10,
-              border: "1px solid var(--border)",
-              cursor: "pointer",
-              background: isRecording ? "#ff4d4d" : "var(--surface-2)",
-              color: isRecording ? "#fff" : "var(--text-main)",
-              fontWeight: "bold",
-              transform: `translate(${dragX}px, ${dragY}px)`,
-              transition: "transform 0.05s linear",
-            }}
+            type="button"
+            className="voice-live-btn"
+            onClick={() => (locked ? stopAndSend() : lockNow())}
+            style={{ transform: `translate(${dragX}px, ${dragY}px)` }}
+            aria-label={locked ? "Send voice note" : "Recording"}
           >
-            {isRecording ? "🔴 Recording..." : "🎤 Hold"}
+            {locked ? "■" : "●"}
           </button>
 
-          {/* Recording */}
-          {isRecording && !isLocked && (
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <span style={{ color: "var(--text-muted)", fontSize: 13 }}>
-                ⬅ Slide to cancel | ⬆ Slide to lock
-              </span>
-              <span style={{ color: "red", fontWeight: "bold" }}>
-                {formatDuration(seconds)}
-              </span>
-            </div>
-          )}
+          <span className="voice-timer">{formatDuration(seconds)}</span>
 
-          {/* Locked */}
-          {isRecording && isLocked && (
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <span style={{ color: "#25D366", fontWeight: "bold" }}>🔒 Locked</span>
-              <span style={{ color: "red", fontWeight: "bold" }}>
-                {formatDuration(seconds)}
-              </span>
+          <div className="voice-bars" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
 
+          <span className="voice-grow" />
+
+          {locked ? (
+            <>
               <button
-                onClick={stopLockedRecording}
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: 8,
-                  border: "none",
-                  cursor: "pointer",
-                  background: "#ff4d4d",
-                  color: "#04140d",
-                  fontWeight: "bold",
-                }}
+                type="button"
+                className="voice-mini"
+                onClick={discard}
+                aria-label="Discard recording"
               >
-                Stop
+                ✕
               </button>
-
               <button
-                onClick={cancelAll}
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: 8,
-                  border: "1px solid var(--border)",
-                  cursor: "pointer",
-                  background: "var(--surface-2)",
-                }}
+                type="button"
+                className="voice-mini send"
+                onClick={stopAndSend}
+                aria-label="Send voice note"
               >
-                Cancel
+                ➤
               </button>
-            </div>
+            </>
+          ) : (
+            <>
+              <span className="voice-hint">◀ Slide to cancel</span>
+              <button
+                type="button"
+                className="voice-mini"
+                onClick={lockNow}
+                aria-label="Lock recording"
+              >
+                🔒
+              </button>
+            </>
           )}
+        </div>
+      </div>
+    );
+  }
 
-          {!isRecording && (
-            <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Hold &amp; speak
-            </span>
-          )}
+  /* ---------------- idle ---------------- */
+  return (
+    <>
+      <button
+        type="button"
+        className="voice-mic"
+        onPointerDown={beginHold}
+        aria-label="Hold to record a voice note"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11Z"
+          />
+        </svg>
+      </button>
 
-          {error && (
-            <span style={{ fontSize: 12, color: "var(--danger)" }}>{error}</span>
-          )}
+      {error && (
+        <div className="voice-panel">
+          <span className="voice-error">{error}</span>
         </div>
       )}
-    </div>
+    </>
   );
 }

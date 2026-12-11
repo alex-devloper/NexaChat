@@ -63,7 +63,11 @@ async function saveLocal(
   await fs.mkdir(UPLOAD_DIR, { recursive: true });
   await fs.writeFile(path.join(UPLOAD_DIR, fileName), buffer);
 
-  const base = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+  // Trim first: an env value copied with a trailing line break would end up
+  // inside every saved media URL and break playback.
+  const base = (process.env.PUBLIC_BASE_URL || "")
+    .replace(/\s+/g, "")
+    .replace(/\/+$/, "");
   if (!base) {
     // Caller falls back to the request origin when no PUBLIC_BASE_URL is set.
     return `/uploads/${fileName}`;

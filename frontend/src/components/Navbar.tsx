@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 
+import AdSlot from "./AdSlot";
 import { mediaUrl } from "../lib/api";
 import { clearSession } from "../lib/session";
 
@@ -31,6 +32,8 @@ export default function Navbar({ onLogout }: Props) {
         <span className="brand-mark">N</span>
         AmoraLock
       </div>
+
+      <AdSlot />
 
       <div className="topbar-actions">
         <button

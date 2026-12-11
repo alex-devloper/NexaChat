@@ -1,38 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mediaUrl } from "../../lib/api";
 
 type Props = {
   url: string; // url|DUR=12
   self: boolean;
 };
 
-export default function VoiceMessageBubble({ url, self }: Props) {
+export default function VoiceMessageBubble({ url }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [current, setCurrent] = useState(0);
 
-  // ✅ Parse url and duration from message
   const parts = url.split("|DUR=");
-  const audioUrl = parts[0];
+  const audioUrl = mediaUrl(parts[0]);
   const msgDur = parts[1] ? parseInt(parts[1]) : 0;
 
-  const bars = useMemo(() => {
-    return Array.from({ length: 22 }).map(() => Math.floor(Math.random() * 24) + 6);
-  }, []);
+  const bars = useMemo(
+    () => Array.from({ length: 24 }).map(() => Math.floor(Math.random() * 20) + 6),
+    []
+  );
 
   const format = (sec: number) => {
-    if (!isFinite(sec) || isNaN(sec)) return "00:00";
+    if (!isFinite(sec) || isNaN(sec)) return "0:00";
     const m = Math.floor(sec / 60);
     const s = Math.floor(sec % 60);
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${m}:${String(s).padStart(2, "0")}`;
   };
 
   const safeDuration =
     msgDur > 0 ? msgDur : isFinite(duration) && !isNaN(duration) ? duration : 0;
-
   const safeCurrent = isFinite(current) && !isNaN(current) ? current : 0;
-
   const progress = safeDuration > 0 ? (safeCurrent / safeDuration) * 100 : 0;
 
   useEffect(() => {
@@ -69,84 +68,45 @@ export default function VoiceMessageBubble({ url, self }: Props) {
     if (isPlaying) {
       audio.pause();
       setIsPlaying(false);
-    } else {
-      try {
-        await audio.play();
-        setIsPlaying(true);
-      } catch (e) {
-        console.log("Audio play blocked:", e);
-      }
+      return;
+    }
+
+    try {
+      await audio.play();
+      setIsPlaying(true);
+    } catch (e) {
+      console.log("Audio play blocked:", e);
     }
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: "10px 12px",
-        borderRadius: 12,
-        background: self ? "#d1ffd8" : "#eee",
-        width: 260,
-      }}
-    >
+    <div className="voice-bubble">
       <audio ref={audioRef} src={audioUrl} preload="metadata" />
 
       <button
+        type="button"
+        className="voice-play"
         onClick={toggle}
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: "50%",
-          border: "none",
-          cursor: "pointer",
-          fontWeight: "bold",
-          background: self ? "#25D366" : "#555",
-          color: "#04140d",
-        }}
+        aria-label={isPlaying ? "Pause voice note" : "Play voice note"}
       >
-        {isPlaying ? "⏸" : "▶"}
+        {isPlaying ? "❚❚" : "▶"}
       </button>
 
-      <div style={{ flex: 1 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-end",
-            gap: 2,
-            height: 26,
-          }}
-        >
+      <div className="voice-bubble-body">
+        <div className="voice-bubble-bars">
           {bars.map((h, i) => {
             const barPos = (i / bars.length) * 100;
-            const active = barPos <= progress;
-
             return (
-              <div
+              <span
                 key={i}
-                style={{
-                  width: 3,
-                  height: h,
-                  borderRadius: 4,
-                  opacity: active ? 1 : 0.35,
-                  background: active ? (self ? "#25D366" : "#333") : "#999",
-                  transition: "opacity 0.15s ease",
-                }}
+                className={barPos <= progress ? "on" : ""}
+                style={{ height: h }}
               />
             );
           })}
         </div>
 
-        <div
-          style={{
-            fontSize: 11,
-            marginTop: 4,
-            color: "#666",
-            display: "flex",
-            justifyContent: "space-between",
-          }}
-        >
+        <div className="voice-meta">
           <span>{format(safeCurrent)}</span>
           <span>{format(safeDuration)}</span>
         </div>

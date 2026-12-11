@@ -259,6 +259,30 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const swipeStartXRef = useRef<number | null>(null);
   const swipeLastXRef = useRef<number | null>(null);
   const SWIPE_THRESHOLD = 65;
+  const LONG_PRESS_MS = 500;
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  // Hold a message to open its actions; a quick swipe replies instead, so the
+  // bubble needs no icon buttons at all.
+  const startLongPress = (msg: Msg) => {
+    cancelLongPress();
+    longPressedRef.current = false;
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressedRef.current = true;
+      setDeleteMenuMsg(msg);
+      // A phone also starts text selection under the finger.
+      window.getSelection()?.removeAllRanges();
+    }, LONG_PRESS_MS);
+  };
 
   const openDeleteConfirm = (msg: Msg, mode: "me" | "everyone") => {
     setDeleteConfirm({ open: true, msg, mode });
@@ -275,21 +299,35 @@ const getFullDP = (dp: string) => mediaUrl(dp);
     return now - created <= 15 * 60 * 1000;
   };
 
-  const onMsgTouchStart = (e: React.TouchEvent) => {
+  const onMsgTouchStart = (e: React.TouchEvent, msg: Msg) => {
     swipeStartXRef.current = e.touches[0].clientX;
     swipeLastXRef.current = e.touches[0].clientX;
+    startLongPress(msg);
   };
 
   const onMsgTouchMove = (e: React.TouchEvent) => {
-    swipeLastXRef.current = e.touches[0].clientX;
+    const x = e.touches[0].clientX;
+    swipeLastXRef.current = x;
+
+    // A scroll or a swipe is not a hold.
+    if (swipeStartXRef.current !== null && Math.abs(x - swipeStartXRef.current) > 12) {
+      cancelLongPress();
+    }
   };
 
   const onMsgTouchEnd = (msg: Msg) => {
+    cancelLongPress();
+
     const startX = swipeStartXRef.current;
     const endX = swipeLastXRef.current;
 
     swipeStartXRef.current = null;
     swipeLastXRef.current = null;
+
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
 
     if (startX === null || endX === null) return;
 
@@ -2117,81 +2155,26 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   return (
                     <div
                       key={m._id || i}
-                      onTouchStart={(e) => onMsgTouchStart(e)}
-                      onTouchMove={(e) => onMsgTouchMove(e)}
+                      onTouchStart={(e) => onMsgTouchStart(e, m)}
+                      onTouchMove={onMsgTouchMove}
                       onTouchEnd={() => onMsgTouchEnd(m)}
+                      onMouseDown={() => startLongPress(m)}
+                      onMouseUp={cancelLongPress}
+                      onMouseLeave={cancelLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setDeleteMenuMsg(m);
+                      }}
                      className={`msg${m.self ? " msg-self" : ""}`}
                      style={{ alignSelf: m.self ? "flex-end" : "flex-start", maxWidth: "75%" }}
                     >
-                      {/* ✅ Desktop Reply Button */}
-                      <button
-                        onClick={() => setReplyFromDesktop(m)}
-                        style={{
-                          position: "absolute",
-                          top: 4,
-                          right: 6,
-                          fontSize: 11,
-                          border: "none",
-                          background: "transparent",
-                          cursor: "pointer",
-                          color: "var(--primary)",
-                        }}
-                        title="Reply"
-                      >
-                        ↩
-                      </button>
-
-                      {/* ✅ Delete Button */}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteMenuMsg(m);
-                        }}
-                        style={{
-                          position: "absolute",
-                          top: 4,
-                          right: 28,
-                          fontSize: 11,
-                          border: "none",
-                          background: "transparent",
-                          cursor: "pointer",
-                          color: "red",
-                        }}
-                        title="Delete"
-                      >
-                        🗑
-                      </button>
-
                       {/* ✅ Reply bubble shown inside message */}
                       {m.replyToText && (
-                        <div
-                          style={{
-                            background: "#ffffffaa",
-                            borderLeft: "4px solid var(--primary)",
-                            padding: "6px 8px",
-                            borderRadius: 8,
-                            marginBottom: 6,
-                            fontSize: 12,
-                            color: "#333",
-                            maxWidth: 240,
-                          }}
-                        >
-                          <div
-                            style={{
-                              fontSize: 11,
-                              fontWeight: "bold",
-                              color: "var(--primary)",
-                            }}
-                          >
+                        <div className="msg-quote">
+                          <div className="msg-quote-name">
                             {m.replyToSelf ? "You" : selectedUser?.name}
                           </div>
-                          <div
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
+                          <div className="msg-quote-text">
                             {getReplyPreview(m.replyToText)}
                           </div>
                         </div>
@@ -2216,6 +2199,24 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                             minWidth: 180,
                           }}
                         >
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReplyFromDesktop(m);
+                              setDeleteMenuMsg(null);
+                            }}
+                            style={{
+                              width: "100%",
+                              textAlign: "left",
+                              border: "none",
+                              background: "transparent",
+                              padding: "6px 8px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            ↩ Reply
+                          </button>
+
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -2388,6 +2389,50 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   onLocation={shareLocation}
                 />
 
+                {/* Voice recorder: mic sits in the row, panel floats above it */}
+                <VoiceHoldRecorder
+                  onSendUrl={(url: string) => {
+                    if (!selectedUser) return;
+
+                    const tempId = `temp-${Date.now()}-${Math.random()
+                      .toString(16)
+                      .slice(2)}`;
+                    const audioMsg = `[file-audio]${url}`;
+
+                    socketRef.current?.emit("privateMessage", {
+                      senderId: userData.id,
+                      receiverId: selectedUser.userId,
+                      message: audioMsg,
+                      tempId,
+                      replyToId: replyingTo?._id || null,
+                      replyText: replyingTo?.text || null,
+                      replyToSelf: replyingTo?.self || false,
+                    });
+
+                    bumpChatToTop(selectedUser.userId, audioMsg);
+
+                    setChatMessages((prev) => [
+                      ...prev,
+                      {
+                        tempId,
+                        _id: tempId,
+                        text: audioMsg,
+                        self: true,
+                        isSeen: false,
+                        isDelivered: false,
+                        seenAt: null,
+                        timestamp: new Date().toISOString(),
+                        status: "sending",
+
+                        replyToText: replyingTo?.text || null,
+                        replyToSelf: replyingTo?.self || false,
+                      },
+                    ]);
+
+                    setReplyingTo(null);
+                  }}
+                />
+
                 <textarea
                   ref={textAreaRef}
                   value={message}
@@ -2428,50 +2473,6 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   {uploading ? "Sending…" : "Send"}
                 </button>
               </div>
-
-              {/* Voice */}
-              <VoiceHoldRecorder
-                onSendUrl={(url: string) => {
-                  if (!selectedUser) return;
-
-                  const tempId = `temp-${Date.now()}-${Math.random()
-                    .toString(16)
-                    .slice(2)}`;
-                  const audioMsg = `[file-audio]${url}`;
-
-                  socketRef.current?.emit("privateMessage", {
-                    senderId: userData.id,
-                    receiverId: selectedUser.userId,
-                    message: audioMsg,
-                    tempId,
-                    replyToId: replyingTo?._id || null,
-                    replyText: replyingTo?.text || null,
-                    replyToSelf: replyingTo?.self || false,
-                  });
-
-                  bumpChatToTop(selectedUser.userId, audioMsg);
-
-                  setChatMessages((prev) => [
-                    ...prev,
-                    {
-                      tempId,
-                      _id: tempId,
-                      text: audioMsg,
-                      self: true,
-                      isSeen: false,
-                      isDelivered: false,
-                      seenAt: null,
-                      timestamp: new Date().toISOString(),
-                      status: "sending",
-
-                      replyToText: replyingTo?.text || null,
-                      replyToSelf: replyingTo?.self || false,
-                    },
-                  ]);
-
-                  setReplyingTo(null);
-                }}
-              />
 
               {selectedFile && (
                 <SelectedFileChip

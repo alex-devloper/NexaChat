@@ -19,12 +19,17 @@ export const api = axios.create({ baseURL: API_URL });
 export function mediaUrl(value?: string | null): string {
   if (!value) return "";
 
-  if (!/^https?:\/\//i.test(value)) {
-    return `${API_URL}${value.startsWith("/") ? "" : "/"}${value}`;
+  // Some stored URLs carry a stray newline (env var copied with a line break),
+  // which makes the browser treat the whole address as invalid.
+  const clean = value.replace(/\s+/g, "");
+  if (!clean) return "";
+
+  if (!/^https?:\/\//i.test(clean)) {
+    return `${API_URL}${clean.startsWith("/") ? "" : "/"}${clean}`;
   }
 
   try {
-    const parsed = new URL(value);
+    const parsed = new URL(clean);
     const host = parsed.hostname;
 
     const isDevHost =
@@ -39,9 +44,9 @@ export function mediaUrl(value?: string | null): string {
       return `${API_URL}${parsed.pathname}${parsed.search}`;
     }
 
-    return value;
+    return clean;
   } catch {
-    return value;
+    return clean;
   }
 }
 
