@@ -423,61 +423,56 @@ export default function AlertsHost() {
 
       {/* Incoming call screen */}
       {incoming && !active && (
-        <div className="call-screen">
-          <div style={{ marginTop: 24 }}>
-            <div className="call-avatar-wrap">
-              <span className="call-ring" />
-              <span className="call-ring" />
-              <div className="call-avatar">
+        <div className="nx-call-screen">
+          <div style={{ marginTop: 24, textAlign: "center" }}>
+            <div className="nx-call-audio-visual" style={{ margin: "0 auto 16px" }}>
+              <span className="nx-call-pulse" />
+              <span className="nx-call-pulse nx-call-pulse-2" />
+              <div className="nx-call-audio-avatar">
                 {incomingAvatar ? (
                   <img src={incomingAvatar} alt="" />
                 ) : (
                   <Icon
                     name={incoming.callType === "video" ? "video" : "user"}
-                    size={52}
+                    size={56}
                     strokeWidth={1.2}
                   />
                 )}
               </div>
             </div>
 
-            <h2 className="call-name">{incoming.fromName}</h2>
-            <p className="call-status">
+            <h2 className="nx-call-name">{incoming.fromName}</h2>
+            <p className="nx-call-status">
               Incoming {incoming.callType} call…
             </p>
-            <p className="call-hint">
+            <p className="nx-call-type">
               {incoming.callType === "video"
                 ? "Camera will turn on when you accept"
                 : "Tap Accept to answer"}
             </p>
           </div>
 
-          <div className="call-actions">
-            <div>
-              <button
-                className="call-btn call-btn-decline"
-                onClick={declineCall}
-                title="Decline"
-                aria-label="Decline call"
-              >
-                <Icon name="close" size={24} />
-              </button>
-              <div className="call-btn-label">Decline</div>
-            </div>
+          <div className="nx-call-controls">
+            <button
+              className="nx-call-btn nx-call-btn-end"
+              onClick={declineCall}
+              aria-label="Decline call"
+            >
+              <Icon name="close" size={24} />
+              <span>Decline</span>
+            </button>
 
-            <div>
-              <button
-                className="call-btn call-btn-accept"
-                onClick={acceptCall}
-                title="Accept"
-              >
-                <Icon
-                  name={incoming.callType === "video" ? "video" : "phone"}
-                  size={24}
-                />
-              </button>
-              <div className="call-btn-label">Accept</div>
-            </div>
+            <button
+              className="nx-call-btn active-success"
+              onClick={acceptCall}
+              aria-label="Accept call"
+            >
+              <Icon
+                name={incoming.callType === "video" ? "video" : "phone"}
+                size={24}
+              />
+              <span>Accept</span>
+            </button>
           </div>
         </div>
       )}

@@ -552,143 +552,118 @@ export default function CallOverlay({
 
   return (
     <div
-      className="call-screen"
-      style={{ justifyContent: "space-between" }}
+      className="nx-call-screen"
       onPointerDown={() => {
-        // Remote playback can stay blocked until the page gets a gesture.
         void remoteAudioRef.current?.play().catch(() => {});
         void remoteVideoRef.current?.play().catch(() => {});
       }}
     >
-      {mode === "video" ? (
-        <video
-          ref={remoteVideoRef}
-          autoPlay
-          playsInline
-          muted
-          style={{
-            width: "100%",
-            maxWidth: 900,
-            maxHeight: "68vh",
-            background: "#000",
-            borderRadius: 16,
-            objectFit: "cover",
-          }}
-        />
-      ) : (
-        <div className="call-avatar-wrap" style={{ marginTop: 40 }}>
-          <span className="call-ring" />
-          <div className="call-avatar">
+      <audio ref={remoteAudioRef} autoPlay style={{ display: "none" }} />
+
+      <div className="nx-call-top">
+        <div className="nx-call-identity">
+          <div className="nx-call-avatar">
             {peerProfilePic ? (
               <img src={peerProfilePic} alt="" />
             ) : (
-              <Icon name="user" size={54} strokeWidth={1.2} />
+              <Icon name="user" size={26} strokeWidth={1.4} />
             )}
           </div>
+          <div>
+            <h2 className="nx-call-name">{peerName}</h2>
+            <p className="nx-call-status">{statusText}</p>
+            <p className="nx-call-type">
+              {mode === "video" ? "Video call" : "Voice call"}
+            </p>
+            {diagnostic && <p className="nx-call-diag">{diagnostic}</p>}
+          </div>
         </div>
-      )}
-
-      {mode === "video" && (
-        <video
-          ref={localVideoRef}
-          autoPlay
-          playsInline
-          muted
-          style={{
-            position: "fixed",
-            right: 16,
-            top: 16,
-            width: 120,
-            height: 160,
-            background: "#000",
-            borderRadius: 12,
-            objectFit: "cover",
-            border: "2px solid #2a3942",
-            display: cameraOff ? "none" : "block",
-          }}
-        />
-      )}
-
-      <audio ref={remoteAudioRef} autoPlay style={{ display: "none" }} />
-
-      <div>
-        <h2 className="call-name">{peerName}</h2>
-        <p className="call-status">{statusText}</p>
-        {diagnostic && (
-          <p className="call-hint" style={{ fontSize: 11, opacity: 0.75 }}>
-            {diagnostic}
-          </p>
-        )}
-        <p className="call-hint">{mode === "video" ? "Video call" : "Voice call"}</p>
       </div>
 
-      <div className="call-actions" style={{ gap: 28, flexWrap: "wrap", justifyContent: "center" }}>
-        <div>
-          <button
-            className="call-btn"
-            onClick={toggleMute}
-            title={muted ? "Unmute" : "Mute"}
-            style={{ background: muted ? "#ff3b30" : "#2a3942" }}
-          >
-            <Icon name={muted ? "micOff" : "mic"} size={28} />
-          </button>
-          <div className="call-btn-label">{muted ? "Unmute" : "Mute"}</div>
-        </div>
-
-        <div>
-          <button
-            className="call-btn"
-            onClick={toggleSpeaker}
-            title={speakerOn ? "Earpiece" : "Speaker"}
-            style={{ background: speakerOn ? "#17b978" : "#2a3942" }}
-          >
-            <Icon name="speaker" size={28} />
-          </button>
-          <div className="call-btn-label">{speakerOn ? "Speaker" : "Earpiece"}</div>
-        </div>
-
-        {mode === "video" && (
-          <div>
-            <button
-              className="call-btn"
-              onClick={toggleCamera}
-              title={cameraOff ? "Camera on" : "Camera off"}
-              style={{ background: cameraOff ? "#ff3b30" : "#2a3942" }}
-            >
-              <Icon name="video" size={28} />
-            </button>
-            <div className="call-btn-label">
-              {cameraOff ? "Camera on" : "Camera off"}
+      <div className="nx-call-media">
+        {mode === "video" ? (
+          <div className="nx-call-video-wrap">
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="nx-call-remote-video"
+            />
+            <video
+              ref={localVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="nx-call-local-video"
+              style={{ display: cameraOff ? "none" : "block" }}
+            />
+          </div>
+        ) : (
+          <div className="nx-call-audio-visual">
+            <span className="nx-call-pulse" />
+            <span className="nx-call-pulse nx-call-pulse-2" />
+            <div className="nx-call-audio-avatar">
+              {peerProfilePic ? (
+                <img src={peerProfilePic} alt="" />
+              ) : (
+                <Icon name="user" size={56} strokeWidth={1.2} />
+              )}
             </div>
           </div>
         )}
+      </div>
+
+      <div className="nx-call-controls">
+        <button
+          className={`nx-call-btn ${muted ? "active-danger" : ""}`}
+          onClick={toggleMute}
+          aria-label={muted ? "Unmute" : "Mute"}
+        >
+          <Icon name={muted ? "micOff" : "mic"} size={24} />
+          <span>{muted ? "Unmute" : "Mute"}</span>
+        </button>
+
+        <button
+          className={`nx-call-btn ${speakerOn ? "active-success" : ""}`}
+          onClick={toggleSpeaker}
+          aria-label={speakerOn ? "Earpiece" : "Speaker"}
+        >
+          <Icon name="speaker" size={24} />
+          <span>{speakerOn ? "Speaker" : "Earpiece"}</span>
+        </button>
 
         {mode === "video" && (
-          <div>
-            <button
-              className="call-btn"
-              onClick={switchCamera}
-              title="Flip camera"
-              disabled={switchingCamera}
-              style={{ background: "#2a3942", opacity: switchingCamera ? 0.6 : 1 }}
-            >
-              <Icon name="flip" size={28} />
-            </button>
-            <div className="call-btn-label">Flip</div>
-          </div>
+          <button
+            className={`nx-call-btn ${cameraOff ? "active-danger" : ""}`}
+            onClick={toggleCamera}
+            aria-label={cameraOff ? "Camera on" : "Camera off"}
+          >
+            <Icon name="video" size={24} />
+            <span>{cameraOff ? "Cam on" : "Cam off"}</span>
+          </button>
         )}
 
-        <div>
+        {mode === "video" && (
           <button
-            className="call-btn"
-            onClick={hangUp}
-            title="End call"
-            style={{ background: "#ff3b30" }}
+            className="nx-call-btn"
+            onClick={switchCamera}
+            disabled={switchingCamera}
+            aria-label="Flip camera"
           >
-            <Icon name="phone" size={28} />
+            <Icon name="flip" size={24} />
+            <span>Flip</span>
           </button>
-          <div className="call-btn-label">End</div>
-        </div>
+        )}
+
+        <button
+          className="nx-call-btn nx-call-btn-end"
+          onClick={hangUp}
+          aria-label="End call"
+        >
+          <Icon name="phone" size={24} />
+          <span>End</span>
+        </button>
       </div>
     </div>
   );
