@@ -1,0 +1,128 @@
+import { API_URL, getAuthToken } from "./api";
+
+/**
+ * Direct peer-to-peer calls only connect when both sides are on the same LAN
+ * or behind friendly NATs. A TURN relay is needed for mobile data and strict
+ * networks, so the backend hands out short-lived relay credentials here.
+ */
+
+export const STUN_SERVERS: RTCIceServer[] = [
+  {
+    urls: [
+      "stun:stun.l.google.com:19302",
+      "stun:stun1.l.google.com:19302",
+      "stun:stun.cloudflare.com:3478",
+    ],
+  },
+];
+
+const CONFIGURED_TURN_URLS = String(import.meta.env.VITE_TURN_URL || "")
+  .split(",")
+  .map((url: string) => url.trim())
+  .filter(Boolean);
+
+/**
+ * A relay configured with only one transport leaves the call with no path at
+ * all when a network blocks that transport (UDP is blocked on many mobile and
+ * campus networks, TCP 80 on some proxies). Every transport offered by the
+ * same relay host is added, so the browser can fall back by itself.
+ */
+function expandTurnUrls(configured: string[]): string[] {
+  const urls = new Set(configured);
+  const hosts = new Set<string>();
+
+  for (const url of configured) {
+    const match = /^turns?:([^:?/]+)/i.exec(url);
+    if (match && match[1]) hosts.add(match[1]);
+  }
+
+  for (const host of hosts) {
+    urls.add(`turn:${host}:80`);
+    urls.add(`turn:${host}:443`);
+    urls.add(`turn:${host}:80?transport=tcp`);
+    urls.add(`turn:${host}:443?transport=tcp`);
+    urls.add(`turns:${host}:443`);
+  }
+
+  return [...urls];
+}
+
+/** TURN servers pasted straight into the frontend env, if any. */
+function envTurnServers(): RTCIceServer[] {
+  const urls = expandTurnUrls(CONFIGURED_TURN_URLS);
+  const username = String(import.meta.env.VITE_TURN_USERNAME || "").trim();
+  const credential = String(import.meta.env.VITE_TURN_CREDENTIAL || "").trim();
+
+  // A turn:/turns: server without credentials makes RTCPeerConnection throw,
+  // so a half-configured relay is ignored instead of breaking every call.
+  if (!urls.length || !username || !credential) return [];
+
+  return [{ urls, username, credential }];
+}
+
+const isTurn = (server: RTCIceServer) =>
+  (Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) =>
+    /^turns?:/i.test(url)
+  );
+
+export type IceServers = { servers: RTCIceServer[]; turn: boolean };
+
+function normalize(servers: unknown): RTCIceServer[] {
+  if (!Array.isArray(servers)) return [];
+
+  return servers
+    .filter((entry): entry is RTCIceServer => {
+      const server = entry as RTCIceServer;
+      return Boolean(
+        server && server.urls && (Array.isArray(server.urls) || server.urls)
+      );
+    })
+    .map((server) => ({
+      urls: server.urls,
+      ...(server.username ? { username: server.username } : {}),
+      ...(server.credential ? { credential: server.credential } : {}),
+    }));
+}
+
+export async function getIceServers(): Promise<IceServers> {
+  const fallback = [...STUN_SERVERS, ...envTurnServers()];
+  const token = getAuthToken();
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const response = await fetch(`${API_URL}/api/calls/ice`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
+    });
+
+    if (!response.ok) return { servers: fallback, turn: fallback.some(isTurn) };
+
+    const data = (await response.json()) as { iceServers?: unknown };
+    const remote = normalize(data.iceServers);
+    if (!remote.length) return { servers: fallback, turn: fallback.some(isTurn) };
+
+    // Keep every unique URL: a blocked transport on one server must not hide
+    // the rest of the relay list.
+    const seen = new Set<string>();
+    const servers: RTCIceServer[] = [];
+
+    for (const server of [...fallback, ...remote]) {
+      const urls = (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .filter((url) => {
+          if (seen.has(url)) return false;
+          seen.add(url);
+          return true;
+        });
+
+      if (urls.length) servers.push({ ...server, urls });
+    }
+
+    return { servers, turn: servers.some(isTurn) };
+  } catch {
+    return { servers: fallback, turn: fallback.some(isTurn) };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}

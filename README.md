@@ -62,7 +62,7 @@ Browsers block camera/microphone on plain-HTTP non-localhost origins, so voice n
 - Set `NODE_ENV=production` (the API refuses to expose password-reset tokens in production).
 - Use `STORAGE_DRIVER=s3` or `cloudinary` — the local driver stores media inside `backend/uploads`, which is lost when a hosted disk is recycled.
 - Enable database backups on your MongoDB plan.
-- Add a TURN server (`VITE_TURN_*`) so calls work on mobile data.
+- Set `METERED_DOMAIN` + `METERED_API_KEY` (or the Cloudflare TURN pair) on the backend so the `/api/calls/ice` route can hand out relay credentials; without a relay, calls only work on the same network.
 - Configure a mail provider for password resets; until then the reset link is printed only in the server log (development).
 
 ## Scripts

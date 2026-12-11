@@ -9,6 +9,7 @@ import conversationRoutes from "./routes/conversations";
 import messageRoutes from "./routes/messages";
 import uploadRoutes from "./routes/upload";
 import pushRoutes from "./routes/push";
+import callRoutes from "./routes/calls";
 import { apiLimiter } from "./middleware/rateLimit";
 
 const app = express();
@@ -71,6 +72,7 @@ app.use("/api/conversations", conversationRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/push", pushRoutes);
+app.use("/api/calls", callRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Not found" });

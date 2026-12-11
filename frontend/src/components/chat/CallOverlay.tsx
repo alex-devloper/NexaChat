@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import Icon from "../Icon";
+import { getIceServers, STUN_SERVERS } from "../../lib/ice";
 import type { Socket } from "socket.io-client";
 
 export type CallMode = "audio" | "video";
@@ -22,72 +23,11 @@ type Status = "preparing" | "ringing" | "connecting" | "active" | "ended";
 // Bumped whenever the call code changes: both devices showing the same tag
 // proves they are running the same build (a stale cached bundle is otherwise
 // invisible).
-const CALL_BUILD = "call-v4";
+const CALL_BUILD = "call-v6";
 
 const MEDIA_TIMEOUT_MS = 25_000;
 const ACK_TIMEOUT_MS = 8_000;
 const RING_TIMEOUT_MS = 55_000;
-
-/* ------------------------------------------------------------------ */
-/* ICE servers                                                         */
-/* ------------------------------------------------------------------ */
-
-const CONFIGURED_TURN_URLS = String(import.meta.env.VITE_TURN_URL || "")
-  .split(",")
-  .map((url: string) => url.trim())
-  .filter(Boolean);
-
-/**
- * A relay configured with only one transport leaves the call with no path at
- * all when a network blocks that transport (UDP is blocked on many mobile and
- * campus networks, TCP 80 on some proxies). Every transport offered by the
- * same relay host is added, so the browser can fall back by itself.
- */
-function expandTurnUrls(configured: string[]): string[] {
-  const urls = new Set(configured);
-  const hosts = new Set<string>();
-
-  for (const url of configured) {
-    const match = /^turns?:([^:?/]+)/i.exec(url);
-    if (match && match[1]) hosts.add(match[1]);
-  }
-
-  for (const host of hosts) {
-    urls.add(`turn:${host}:80`);
-    urls.add(`turn:${host}:443`);
-    urls.add(`turn:${host}:80?transport=tcp`);
-    urls.add(`turn:${host}:443?transport=tcp`);
-    urls.add(`turns:${host}:443`);
-  }
-
-  return [...urls];
-}
-
-const TURN_URLS = expandTurnUrls(CONFIGURED_TURN_URLS);
-
-const TURN_USERNAME = String(import.meta.env.VITE_TURN_USERNAME || "").trim();
-const TURN_CREDENTIAL = String(
-  import.meta.env.VITE_TURN_CREDENTIAL || ""
-).trim();
-
-// A turn:/turns: server without credentials makes RTCPeerConnection throw, so
-// a half-configured relay is ignored instead of breaking every call.
-const TURN_READY = Boolean(
-  TURN_URLS.length && TURN_USERNAME && TURN_CREDENTIAL
-);
-
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
-  ...(TURN_READY
-    ? [
-        {
-          urls: TURN_URLS,
-          username: TURN_USERNAME,
-          credential: TURN_CREDENTIAL,
-        },
-      ]
-    : []),
-];
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -159,6 +99,8 @@ export default function CallOverlay({
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(mode !== "video");
   const [seconds, setSeconds] = useState(0);
+  // Relay state comes from the backend right before the call starts.
+  const turnRef = useRef(false);
 
   /** Show a final line, then close the overlay. Runs at most once. */
   const finish = (text: string) => {
@@ -172,7 +114,7 @@ export default function CallOverlay({
   useEffect(() => {
     let cancelled = false;
 
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: STUN_SERVERS });
     pcRef.current = pc;
 
     // One stream for everything the peer sends: audio and video arrive as
@@ -212,7 +154,7 @@ export default function CallOverlay({
     pc.ontrack = (event) => attachRemoteTrack(event.track);
 
     const summarize = () =>
-      `turn:${TURN_READY ? "on" : "off"} local:[${
+      `turn:${turnRef.current ? "on" : "off"} local:[${
         [...localTypesRef.current].join(",") || "-"
       }] remote:[${[...remoteTypesRef.current].join(",") || "-"}]`;
 
@@ -239,15 +181,14 @@ export default function CallOverlay({
         console.error("call media path failed", {
           ice: pc.iceConnectionState,
           gathering: pc.iceGatheringState,
-          turn: TURN_READY,
-          urls: TURN_URLS,
+          turn: turnRef.current,
         });
         socket.emit("callEnded", { callId });
         setDiagnostic(summarize());
         finish(
-          TURN_READY
+          turnRef.current
             ? `Call dropped (ICE ${pc.iceConnectionState}). Please try again.`
-            : "Call dropped: this network needs a TURN relay."
+            : "Call dropped: the relay is not set up on the server yet."
         );
       }
     };
@@ -413,11 +354,25 @@ export default function CallOverlay({
       }
     };
 
-    // React StrictMode mounts twice in development: the throwaway mount is
-    // cancelled before this microtask runs, so only the live call is placed.
-    void Promise.resolve().then(() => {
-      if (!cancelled) void start();
-    });
+    // Relay credentials arrive from the server first, otherwise the call is
+    // limited to the same network. Applied before any offer is built, so the
+    // gathered candidates include the relay.
+    void (async () => {
+      // React StrictMode mounts twice in development: the throwaway mount is
+      // cancelled before this runs, so only the live call is placed.
+      if (cancelled) return;
+
+      try {
+        const ice = await getIceServers();
+        if (cancelled) return;
+        turnRef.current = ice.turn;
+        if (ice.turn) pc.setConfiguration({ iceServers: ice.servers });
+      } catch {
+        /* STUN only */
+      }
+
+      if (!cancelled) await start();
+    })();
 
     return () => {
       cancelled = true;
