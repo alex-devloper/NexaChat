@@ -112,8 +112,9 @@ export default function CallOverlay({
   useEffect(() => {
     let cancelled = false;
 
-    const pc = new RTCPeerConnection({ iceServers: STUN_SERVERS });
-    pcRef.current = pc;
+    // Peer connection is created after ICE servers are fetched, so the relay
+    // (TURN) is configured at construction time instead of via setConfiguration.
+    let pc!: RTCPeerConnection;
 
     // One stream for everything the peer sends: audio and video arrive as
     // separate tracks, and a <video> only renders tracks present in the
@@ -149,47 +150,10 @@ export default function CallOverlay({
       playRemote();
     };
 
-    pc.ontrack = (event) => attachRemoteTrack(event.track);
-
     const summarize = () =>
       `turn:${turnRef.current ? "on" : "off"} local:[${
         [...localTypesRef.current].join(",") || "-"
       }] remote:[${[...remoteTypesRef.current].join(",") || "-"}]`;
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        const type = event.candidate.type || "host";
-        localTypesRef.current.add(type);
-        socket.emit("iceCandidate", { callId, candidate: event.candidate });
-      } else {
-        localTypesRef.current.add("done");
-      }
-    };
-
-    pc.onconnectionstatechange = () => {
-      const state = pc.connectionState;
-
-      if (state === "connected") {
-        setStatus((current) => (current === "ended" ? current : "active"));
-        playRemote();
-        return;
-      }
-
-      if (state === "failed") {
-        console.error("call media path failed", {
-          ice: pc.iceConnectionState,
-          gathering: pc.iceGatheringState,
-          turn: turnRef.current,
-        });
-        socket.emit("callEnded", { callId });
-        setDiagnostic(summarize());
-        finish(
-          turnRef.current
-            ? `Call dropped (ICE ${pc.iceConnectionState}). Please try again.`
-            : "Call dropped: the relay is not set up on the server yet."
-        );
-      }
-    };
 
     const flushIce = async () => {
       const pending = pendingIceRef.current;
@@ -360,14 +324,60 @@ export default function CallOverlay({
       // cancelled before this runs, so only the live call is placed.
       if (cancelled) return;
 
+      let iceServers: RTCIceServer[] = STUN_SERVERS;
+      let turn = false;
       try {
         const ice = await getIceServers();
         if (cancelled) return;
-        turnRef.current = ice.turn;
-        if (ice.turn) pc.setConfiguration({ iceServers: ice.servers });
+        turn = ice.turn;
+        if (ice.servers?.length) iceServers = ice.servers;
       } catch {
         /* STUN only */
       }
+
+      if (cancelled) return;
+
+      turnRef.current = turn;
+
+      pc = new RTCPeerConnection({ iceServers });
+      pcRef.current = pc;
+
+      pc.ontrack = (event) => attachRemoteTrack(event.track);
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          const type = event.candidate.type || "host";
+          localTypesRef.current.add(type);
+          socket.emit("iceCandidate", { callId, candidate: event.candidate });
+        } else {
+          localTypesRef.current.add("done");
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        const state = pc.connectionState;
+
+        if (state === "connected") {
+          setStatus((current) => (current === "ended" ? current : "active"));
+          playRemote();
+          return;
+        }
+
+        if (state === "failed") {
+          console.error("call media path failed", {
+            ice: pc.iceConnectionState,
+            gathering: pc.iceGatheringState,
+            turn: turnRef.current,
+          });
+          socket.emit("callEnded", { callId });
+          setDiagnostic(summarize());
+          finish(
+            turnRef.current
+              ? `Call dropped (ICE ${pc.iceConnectionState}). Please try again.`
+              : "Call dropped: the relay is not set up on the server yet."
+          );
+        }
+      };
 
       if (!cancelled) await start();
     })();
@@ -391,12 +401,14 @@ export default function CallOverlay({
       localStreamRef.current = null;
       remoteStream.getTracks().forEach((track) => track.stop());
 
-      pc.ontrack = null;
-      pc.onicecandidate = null;
-      pc.onconnectionstatechange = null;
-      pc.close();
-
-      if (pcRef.current === pc) pcRef.current = null;
+      const livePc = pcRef.current;
+      if (livePc) {
+        livePc.ontrack = null;
+        livePc.onicecandidate = null;
+        livePc.onconnectionstatechange = null;
+        livePc.close();
+        if (pcRef.current === livePc) pcRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callId]);
