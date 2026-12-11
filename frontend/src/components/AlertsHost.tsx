@@ -205,7 +205,7 @@ export default function AlertsHost() {
   useEffect(() => {
     const onFocus = () => {
       unreadRef.current = 0;
-      document.title = "AmoraLock";
+      document.title = "NexaChat";
     };
 
     window.addEventListener("focus", onFocus);
@@ -249,7 +249,7 @@ export default function AlertsHost() {
       // The chat screen shows its own popup, so no duplicate card there.
       if (pathRef.current !== "/chat") {
         unreadRef.current += 1;
-        document.title = `(${unreadRef.current}) AmoraLock`;
+        document.title = `(${unreadRef.current}) NexaChat`;
 
         if (prefs.notificationPopups && !muted) {
           pushToast({

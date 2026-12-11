@@ -51,8 +51,8 @@ export default function Login() {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-brand">
-          <span className="brand-mark">A</span>
-          <span>AmoraLock</span>
+          <span className="brand-mark">N</span>
+          <span className="brand-name">NexaChat</span>
         </div>
 
         <h1 className="auth-title">Welcome back</h1>

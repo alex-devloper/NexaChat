@@ -87,13 +87,13 @@ export default function Signup() {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-brand">
-          <span className="brand-mark">A</span>
-          <span>AmoraLock</span>
+          <span className="brand-mark">N</span>
+          <span className="brand-name">NexaChat</span>
         </div>
 
         <h1 className="auth-title">Create your account</h1>
         <p className="auth-sub">
-          Join AmoraLock and start private conversations in seconds.
+          Join NexaChat and start private conversations in seconds.
         </p>
 
         <form className="auth-form" onSubmit={handleSignup}>

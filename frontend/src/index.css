@@ -2816,6 +2816,17 @@ svg {
   gap: 9px;
 }
 
+.brand-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+}
+
+.brand-name::first-letter {
+  color: var(--primary);
+}
+
 .brand-mark {
   width: 26px;
   height: 26px;

@@ -60,8 +60,8 @@ export default function ResetPassword() {
       <div className="auth-page">
         <div className="auth-card">
           <div className="auth-brand">
-            <span className="brand-mark">A</span>
-            <span>AmoraLock</span>
+            <span className="brand-mark">N</span>
+            <span className="brand-name">NexaChat</span>
           </div>
 
           <div className="auth-icon auth-icon-danger">
@@ -109,8 +109,8 @@ export default function ResetPassword() {
         </Link>
 
         <div className="auth-brand">
-          <span className="brand-mark">A</span>
-          <span>AmoraLock</span>
+          <span className="brand-mark">N</span>
+          <span className="brand-name">NexaChat</span>
         </div>
 
         {done ? (

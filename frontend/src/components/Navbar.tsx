@@ -34,8 +34,8 @@ export default function Navbar({ onLogout }: Props) {
         onClick={() => navigate("/chat")}
         title="Go to chats"
       >
-        <span className="brand-mark">A</span>
-        AmoraLock
+        <span className="brand-mark">N</span>
+        <span className="brand-name">NexaChat</span>
       </div>
 
       <AdSlot />
