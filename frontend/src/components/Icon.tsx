@@ -20,6 +20,8 @@ export type IconName =
   | "bellOff"
   | "send"
   | "mic"
+  | "speaker"
+  | "flip"
   | "lock"
   | "close"
   | "download"
@@ -111,6 +113,21 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+    </>
+  ),
+  speaker: (
+    <>
+      <path d="M4 9h4l5-4v14l-5-4H4Z" />
+      <path d="M16.5 8.5a4.5 4.5 0 0 1 0 7" />
+      <path d="M18.5 6a8 8 0 0 1 0 12" />
+    </>
+  ),
+  flip: (
+    <>
+      <path d="M2 12a10 10 0 0 1 17-7" />
+      <path d="M19 5v5h-5" />
+      <path d="M22 12a10 10 0 0 1-17 7" />
+      <path d="M5 19v-5h5" />
     </>
   ),
   lock: (

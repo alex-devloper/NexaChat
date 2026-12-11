@@ -20,11 +20,6 @@ type Props = {
 
 type Status = "preparing" | "ringing" | "connecting" | "active" | "ended";
 
-// Bumped whenever the call code changes: both devices showing the same tag
-// proves they are running the same build (a stale cached bundle is otherwise
-// invisible).
-const CALL_BUILD = "call-v6";
-
 const MEDIA_TIMEOUT_MS = 25_000;
 const ACK_TIMEOUT_MS = 8_000;
 const RING_TIMEOUT_MS = 55_000;
@@ -98,6 +93,9 @@ export default function CallOverlay({
   const remoteTypesRef = useRef<Set<string>>(new Set());
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(mode !== "video");
+  const [speakerOn, setSpeakerOn] = useState(true);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
+  const [switchingCamera, setSwitchingCamera] = useState(false);
   const [seconds, setSeconds] = useState(0);
   // Relay state comes from the backend right before the call starts.
   const turnRef = useRef(false);
@@ -483,6 +481,50 @@ export default function CallOverlay({
     setCameraOff(next);
   };
 
+  const toggleSpeaker = () => {
+    const next = !speakerOn;
+    setSpeakerOn(next);
+    const audio = remoteAudioRef.current;
+    if (audio) audio.volume = next ? 1 : 0.35;
+  };
+
+  const switchCamera = async () => {
+    if (mode !== "video" || switchingCamera) return;
+    const nextFacing = facingMode === "user" ? "environment" : "user";
+    setSwitchingCamera(true);
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: nextFacing } },
+      });
+      const newTrack = newStream.getVideoTracks()[0];
+      if (!newTrack) throw new Error("no video track");
+      newTrack.enabled = !cameraOff;
+
+      const pc = pcRef.current;
+      const sender = pc?.getSenders().find((s) => s.track?.kind === "video");
+      if (sender) await sender.replaceTrack(newTrack);
+
+      const local = localStreamRef.current;
+      if (local) {
+        local.getVideoTracks().forEach((t) => {
+          t.stop();
+          local.removeTrack(t);
+        });
+        local.addTrack(newTrack);
+      }
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = local;
+        void localVideoRef.current.play().catch(() => {});
+      }
+      setFacingMode(nextFacing);
+    } catch (err) {
+      console.error("switch camera failed", err);
+    } finally {
+      setSwitchingCamera(false);
+    }
+  };
+
   const statusText =
     status === "preparing"
       ? direction === "outgoing"
@@ -566,12 +608,9 @@ export default function CallOverlay({
           </p>
         )}
         <p className="call-hint">{mode === "video" ? "Video call" : "Voice call"}</p>
-        <p className="call-hint" style={{ fontSize: 10, opacity: 0.45 }}>
-          {CALL_BUILD}
-        </p>
       </div>
 
-      <div className="call-actions">
+      <div className="call-actions" style={{ gap: 28, flexWrap: "wrap", justifyContent: "center" }}>
         <div>
           <button
             className="call-btn"
@@ -582,6 +621,18 @@ export default function CallOverlay({
             <Icon name="mic" size={24} />
           </button>
           <div className="call-btn-label">{muted ? "Unmute" : "Mute"}</div>
+        </div>
+
+        <div>
+          <button
+            className="call-btn"
+            onClick={toggleSpeaker}
+            title={speakerOn ? "Earpiece" : "Speaker"}
+            style={{ background: speakerOn ? "#17b978" : "#2a3942" }}
+          >
+            <Icon name="speaker" size={24} />
+          </button>
+          <div className="call-btn-label">{speakerOn ? "Speaker" : "Earpiece"}</div>
         </div>
 
         {mode === "video" && (
@@ -597,6 +648,21 @@ export default function CallOverlay({
             <div className="call-btn-label">
               {cameraOff ? "Camera on" : "Camera off"}
             </div>
+          </div>
+        )}
+
+        {mode === "video" && (
+          <div>
+            <button
+              className="call-btn"
+              onClick={switchCamera}
+              title="Flip camera"
+              disabled={switchingCamera}
+              style={{ background: "#2a3942", opacity: switchingCamera ? 0.6 : 1 }}
+            >
+              <Icon name="flip" size={24} />
+            </button>
+            <div className="call-btn-label">Flip</div>
           </div>
         )}
 
