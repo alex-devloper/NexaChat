@@ -52,8 +52,7 @@ export function mediaUrl(value?: string | null): string {
 
 /** Attach the Bearer token to every request. */
 api.interceptors.request.use((config) => {
-  const token =
-    sessionStorage.getItem("token") || localStorage.getItem("token");
+  const token = sessionStorage.getItem("token");
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -98,7 +97,7 @@ api.interceptors.response.use(
 
 /** Read the token for the socket handshake. */
 export function getAuthToken(): string {
-  return sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+  return sessionStorage.getItem("token") || "";
 }
 
 export default api;

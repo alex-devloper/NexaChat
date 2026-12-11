@@ -81,7 +81,7 @@ router.post("/signup", authLimiter, async (req, res) => {
       profilePic: "",
     });
 
-    const token = signToken(user._id.toString());
+    const token = signToken(user._id.toString(), user.tokenVersion ?? 0);
 
     return res.status(201).json({
       message: "Signup successful 🎉",
@@ -130,7 +130,7 @@ router.post("/login", loginLimiter, async (req, res) => {
     await user.save();
 
     return res.json({
-      token: signToken(user._id.toString()),
+      token: signToken(user._id.toString(), user.tokenVersion ?? 0),
       user: toPublicUser(user),
     });
   } catch (err) {
@@ -243,25 +243,37 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     user.resetTokenExpiry = new Date(Date.now() + RESET_TOKEN_TTL_MS);
     await user.save();
 
-    // No mail provider is configured in this project yet. When one is added,
-    // send the link from here instead of returning the token.
     const resetUrl = `${
       process.env.APP_URL || "http://localhost:5173"
     }/reset-password?token=${rawToken}`;
 
     const isProduction = process.env.NODE_ENV === "production";
 
-    // NEVER hand the token to the API caller in production: that would let
-    // anyone reset anyone's password from the forgot-password response.
     const expose = !isProduction && process.env.EXPOSE_RESET_TOKEN === "true";
 
-    if (!isProduction) {
-      // Local development without a mail provider: the link is printed in the
-      // server log only, never in an HTTP response (unless explicitly enabled).
+    // Optional email delivery via Resend (set RESEND_API_KEY + MAIL_FROM).
+    const resendKey = process.env.RESEND_API_KEY;
+    if (resendKey) {
+      try {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: process.env.MAIL_FROM || "NexaChat <onboarding@resend.dev>",
+            to: [email],
+            subject: "Reset your NexaChat password",
+            html: `<p>Click the link below to reset your password. It expires in 15 minutes.</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+          }),
+        });
+      } catch (mailErr) {
+        console.error("forgot-password email error:", mailErr);
+      }
+    } else if (!isProduction) {
       console.log(`🔐 Password reset link (dev only): ${resetUrl}`);
-    }
-
-    if (isProduction) {
+    } else {
       console.warn(
         "No mail provider is configured: a password reset link was generated but not delivered."
       );
@@ -312,6 +324,7 @@ router.post("/reset-password", authLimiter, async (req, res) => {
     user.password = await bcrypt.hash(newPassword, 10);
     user.resetTokenHash = null;
     user.resetTokenExpiry = null;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
     return res.json({ message: "Password reset successful ✅" });
@@ -358,6 +371,7 @@ router.post("/change-password", requireAuth, authLimiter, async (req, res) => {
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
     return res.json({ message: "✅ Password changed successfully" });

@@ -935,6 +935,19 @@ if (!isCurrentChat) {
     socket.on("messageBlocked", handleMessageBlocked);
     socket.on("callLogged", handleCallLogged);
 
+    return () => {
+      socket.off("onlineUsers", handleOnlineUsers);
+      socket.off("receivePrivateMessage", handleReceiveMessage);
+      socket.off("messageSent", handleMessageSent);
+      socket.off("messageDelivered", handleDelivered);
+      socket.off("messagesSeen", handleMessagesSeen);
+      socket.off("typing", handleTypingEvent);
+      socket.off("stopTyping", handleStopTypingEvent);
+      socket.off("messageDeleted", handleMessageDeleted);
+      socket.off("messageBlocked", handleMessageBlocked);
+      socket.off("callLogged", handleCallLogged);
+    };
+
   }, [userData?.id, sharedSocket]);
 
   const selectedIsOnline =

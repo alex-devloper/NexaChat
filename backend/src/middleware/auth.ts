@@ -1,14 +1,23 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import User from "../models/User";
 import { getJwtSecret, JWT_EXPIRES_IN } from "../config/env";
 
-type TokenPayload = { userId: string };
+type TokenPayload = { userId: string; tv?: number };
 
-export function signToken(userId: string): string {
+export function signToken(userId: string, tokenVersion = 0): string {
   const options: jwt.SignOptions = {
     expiresIn: JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
   };
-  return jwt.sign({ userId }, getJwtSecret(), options);
+  return jwt.sign({ userId, tv: tokenVersion }, getJwtSecret(), options);
+}
+
+export async function isTokenCurrent(userId: string, tokenVersion: number): Promise<boolean> {
+  if (!mongoose.isValidObjectId(userId)) return false;
+  const user = await User.findById(userId).select("tokenVersion").lean();
+  if (!user) return false;
+  return (user.tokenVersion ?? 0) === (tokenVersion ?? 0);
 }
 
 function readBearerToken(req: Request): string | null {
@@ -25,7 +34,7 @@ function readBearerToken(req: Request): string | null {
  * Verifies the Bearer JWT and sets req.userId.
  * Every private route must use this; the client never gets to name the user.
  */
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const token = readBearerToken(req);
 
   if (!token) {
@@ -37,6 +46,17 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 
     if (!payload?.userId) {
       return res.status(401).json({ message: "Invalid token" });
+    }
+
+    // Password change/reset bumps tokenVersion, so old tokens stop working.
+    const current = await isTokenCurrent(
+      String(payload.userId),
+      Number(payload.tv ?? 0)
+    );
+    if (!current) {
+      return res
+        .status(401)
+        .json({ message: "Session expired. Please log in again." });
     }
 
     req.userId = String(payload.userId);

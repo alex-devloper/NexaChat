@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 
 import { getJwtSecret } from "../config/env";
 import { sendPushToUser } from "../lib/push";
-import { cleanString, LIMITS } from "../utils/validate";
+import { cleanString, isSafeMediaUrl, LIMITS } from "../utils/validate";
 import User from "../models/User";
 import Conversation from "../models/Conversation";
 import Message from "../models/Message";
@@ -116,6 +116,29 @@ function extractToken(socket: Socket): string | null {
 
 const conversationKey = (a: string, b: string) => [a, b].sort().join("_");
 
+/** Validate any media URL embedded in a file marker message. */
+function hasUnsafeMediaLink(text: string): boolean {
+  const markers = [
+    "[file-image]",
+    "[file-video]",
+    "[file-pdf]",
+    "[file-audio]",
+    "[file]",
+  ];
+  for (const marker of markers) {
+    if (text.startsWith(marker)) {
+      const url = text.slice(marker.length);
+      return !isSafeMediaUrl(url);
+    }
+  }
+  if (text.startsWith("[file-doc]")) {
+    const parts = text.slice("[file-doc]".length).split("|");
+    const url = parts[2] || "";
+    return !isSafeMediaUrl(url);
+  }
+  return false;
+}
+
 async function findOrCreateConversation(a: string, b: string) {
   const pairKey = conversationKey(a, b);
 
@@ -174,7 +197,7 @@ export function initSocket(server: HttpServer) {
   });
 
   // ---- Handshake authentication ----
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = extractToken(socket);
 
     if (!token) {
@@ -184,10 +207,18 @@ export function initSocket(server: HttpServer) {
     try {
       const payload = jwt.verify(token, getJwtSecret()) as {
         userId?: string;
+        tv?: number;
       };
 
       if (!payload?.userId) {
         return next(new Error("Invalid token"));
+      }
+
+      // Reject tokens issued before a password change/reset.
+      const user = await User.findById(payload.userId).select("tokenVersion");
+      if (!user) return next(new Error("Invalid token"));
+      if ((user.tokenVersion ?? 0) !== (payload.tv ?? 0)) {
+        return next(new Error("Invalid or expired token"));
       }
 
       // Identity comes from the verified token only.
@@ -205,8 +236,12 @@ export function initSocket(server: HttpServer) {
 
     console.log(`🔌 socket connected user=${userId} id=${socket.id}`);
 
+    // Only user ids are broadcast: names, usernames and profile pictures are
+    // private and are fetched per conversation by the client when needed.
     const broadcastOnline = () => {
-      io.emit("onlineUsers", Array.from(onlineUsers.values()));
+      io.emit("onlineUsers", Array.from(onlineUsers.keys()).map((userId) => ({
+        userId,
+      })));
     };
 
     // Abuse protection per connection.
@@ -290,6 +325,14 @@ export function initSocket(server: HttpServer) {
 
           const text = cleanString(rawText, MAX_MESSAGE_LENGTH);
           if (!text) return;
+
+          if (hasUnsafeMediaLink(text)) {
+            socket.emit("messageBlocked", {
+              tempId: payload?.tempId || null,
+              reason: "Invalid attachment link",
+            });
+            return;
+          }
 
           // Never create conversations with user ids that do not exist.
           const receiverUser = await User.findById(receiverId).select(
@@ -463,11 +506,21 @@ export function initSocket(server: HttpServer) {
 
     socket.on(
       "typing",
-      (payload: { toUserId?: string }) => {
+      async (payload: { toUserId?: string }) => {
         if (!typingLimiter()) return;
 
         const toUserId = String(payload?.toUserId || "");
         if (!mongoose.isValidObjectId(toUserId)) return;
+
+        // Do not leak typing to blocked users.
+        const [me, them] = await Promise.all([
+          User.findById(userId).select("blocked"),
+          User.findById(toUserId).select("blocked"),
+        ]);
+        const blocked =
+          (me?.blocked || []).some((id) => String(id) === toUserId) ||
+          (them?.blocked || []).some((id) => String(id) === userId);
+        if (blocked) return;
 
         io.to(userRoom(toUserId)).emit("typing", {
           fromUserId: userId, // never trust payload.fromUserId

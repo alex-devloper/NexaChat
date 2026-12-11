@@ -14,6 +14,7 @@ export interface IUser extends Document {
   blocked: Types.ObjectId[];
   resetTokenHash?: string | null;
   resetTokenExpiry?: Date | null;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,6 +49,8 @@ const userSchema = new Schema<IUser>(
     },
     resetTokenHash: { type: String, default: null },
     resetTokenExpiry: { type: Date, default: null },
+    // Bumped on password change/reset so old JWTs stop working.
+    tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

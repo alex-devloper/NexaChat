@@ -18,8 +18,7 @@ function readUser(): {
   profilePic?: string;
 } {
   try {
-    const raw =
-      sessionStorage.getItem("user") || localStorage.getItem("user") || "{}";
+    const raw = sessionStorage.getItem("user") || "{}";
     return JSON.parse(raw);
   } catch {
     return {};
