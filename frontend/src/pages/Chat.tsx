@@ -2391,6 +2391,14 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                 {chatMessages.map((m, i) => {
                   const isLast = i === chatMessages.length - 1;
 
+                  // WhatsApp style: a small pill on the bubble's bottom border.
+                  const reactionGroups = m.isDeletedForEveryone
+                    ? []
+                    : groupReactions(m.reactions || []);
+                  const shownReactions = reactionGroups.slice(0, 3);
+                  const extraReactions =
+                    reactionGroups.length - shownReactions.length;
+
                   return (
                     <div
                       key={m._id || i}
@@ -2404,7 +2412,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                         e.preventDefault();
                         setDeleteMenuMsg(m);
                       }}
-                     className={`msg${m.self ? " msg-self" : ""}`}
+                     className={`msg${m.self ? " msg-self" : ""}${
+                       shownReactions.length ? " has-reactions" : ""
+                     }`}
                      style={{ alignSelf: m.self ? "flex-end" : "flex-start", maxWidth: "75%" }}
                     >
                       {/* ✅ Reply bubble shown inside message */}
@@ -2421,41 +2431,44 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
                       {renderMessage(m)}
 
-                      {/* ✅ Reactions shown on every message type */}
-                      {!m.isDeletedForEveryone &&
-                        !!m.reactions?.length && (
-                          <div className="msg-reactions">
-                            {groupReactions(m.reactions).map(
-                              ([emoji, users]) => (
-                                <button
-                                  key={emoji}
-                                  type="button"
-                                  className={`msg-reaction${
-                                    users.includes(String(userData.id))
-                                      ? " mine"
-                                      : ""
-                                  }`}
-                                  title={
-                                    users.includes(String(userData.id))
-                                      ? "Remove your reaction"
-                                      : "React"
-                                  }
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    sendReaction(m, emoji);
-                                  }}
-                                >
-                                  <span>{emoji}</span>
-                                  {users.length > 1 && (
-                                    <span className="msg-reaction-count">
-                                      {users.length}
-                                    </span>
-                                  )}
-                                </button>
-                              )
-                            )}
-                          </div>
-                        )}
+                      {/* ✅ Reactions sit on the bubble's bottom border */}
+                      {shownReactions.length > 0 && (
+                        <div className="msg-reactions">
+                          {shownReactions.map(([emoji, users]) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              className={`msg-reaction${
+                                users.includes(String(userData.id))
+                                  ? " mine"
+                                  : ""
+                              }`}
+                              title={
+                                users.includes(String(userData.id))
+                                  ? "Remove your reaction"
+                                  : "React"
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sendReaction(m, emoji);
+                              }}
+                            >
+                              {emoji}
+                              {users.length > 1 && (
+                                <span className="msg-reaction-count">
+                                  {users.length}
+                                </span>
+                              )}
+                            </button>
+                          ))}
+
+                          {extraReactions > 0 && (
+                            <span className="msg-reaction-count">
+                              +{extraReactions}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* ✅ Delete menu popup */}
                       {deleteMenuMsg?._id === m._id && (

@@ -3589,24 +3589,45 @@ svg {
 .nx-incoming-title { margin: 0; font-size: 22px; font-weight: 600; }
 
 /* ---------- Message reactions ---------- */
+/* The pill hangs on the bubble's bottom border, like WhatsApp. */
 .msg-reactions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
+  position: absolute;
+  left: 8px;
+  bottom: -16px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 8px 1px 5px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  line-height: 1.7;
+}
+
+.msg-self .msg-reactions {
+  left: auto;
+  right: 8px;
+}
+
+/* Extra room so the hanging pill clears the timestamp and next bubble. */
+.msg.has-reactions {
+  margin-bottom: 22px;
+  padding-bottom: 12px;
 }
 
 .msg-reaction {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  gap: 2px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-main);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
   cursor: pointer;
 }
 
@@ -3615,7 +3636,6 @@ svg {
 }
 
 .msg-reaction.mine {
-  border-color: var(--primary);
   background: var(--primary-soft);
 }
 
