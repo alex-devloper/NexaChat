@@ -5,7 +5,13 @@ import AvatarEditor from "../components/profile/AvatarEditor";
 import Icon from "../components/Icon";
 
 export default function Profile() {
-  const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
+  const userData = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("user") || "{}");
+    } catch {
+      return {};
+    }
+  })();
 
   const [name, setName] = useState(userData.name || "");
   const [about, setAbout] = useState(userData.about || "");
@@ -294,6 +300,75 @@ export default function Profile() {
             />
           </div>
         </div>
+
+        {/* Business details (read-only; edit in Settings) */}
+        {(userData?.accountType === "business" || userData?.isBusiness) && (
+          <div
+            style={{
+              marginTop: 14,
+              padding: 16,
+              border: "1px solid var(--border)",
+              borderRadius: 16,
+              background: "var(--bg-card)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <span style={{ fontWeight: 900, fontSize: 16 }}>
+                {userData?.businessName || "Business"}
+              </span>
+              <span className="business-badge">Business</span>
+              {userData?.businessVerified && (
+                <span style={{ fontSize: 11, fontWeight: 700, color: "#1b5e20" }}>
+                  ✓ Verified
+                </span>
+              )}
+            </div>
+            {userData?.businessCategory && (
+              <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 6 }}>
+                {userData.businessCategory}
+              </div>
+            )}
+            {userData?.businessDescription && (
+              <div style={{ fontSize: 13, color: "var(--text-main)", marginBottom: 8 }}>
+                {userData.businessDescription}
+              </div>
+            )}
+            <div style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              {userData?.businessAddress && (
+                <div>
+                  <span style={{ fontWeight: 700 }}>Address: </span>
+                  {userData.businessAddress}
+                </div>
+              )}
+              {userData?.businessHours && (
+                <div>
+                  <span style={{ fontWeight: 700 }}>Hours: </span>
+                  {userData.businessHours}
+                </div>
+              )}
+              {userData?.businessWebsite && (
+                <div>
+                  <span style={{ fontWeight: 700 }}>Website: </span>
+                  <a
+                    href={
+                      /^https?:\/\//i.test(userData.businessWebsite)
+                        ? userData.businessWebsite
+                        : `https://${userData.businessWebsite}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: "var(--primary)" }}
+                  >
+                    {userData.businessWebsite}
+                  </a>
+                </div>
+              )}
+            </div>
+            <div style={{ marginTop: 10, fontSize: 12, color: "var(--text-muted)" }}>
+              Edit these details in Settings.
+            </div>
+          </div>
+        )}
 
         {/* ✅ Edit Mode */}
         {editMode && (

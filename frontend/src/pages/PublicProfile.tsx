@@ -13,6 +13,15 @@ type UserProfile = {
   profilePic: string;
   isOnline: boolean;
   lastSeen?: string | null;
+  accountType?: string;
+  isBusiness?: boolean;
+  businessName?: string;
+  businessCategory?: string;
+  businessDescription?: string;
+  businessAddress?: string;
+  businessWebsite?: string;
+  businessHours?: string;
+  businessVerified?: boolean;
 };
 
 export default function PublicProfile() {
@@ -137,6 +146,93 @@ export default function PublicProfile() {
           >
             {user.about ? user.about : "No bio"}
           </div>
+
+          {(user.isBusiness || user.accountType === "business") && (
+            <div
+              style={{
+                marginTop: 14,
+                padding: 14,
+                borderRadius: 12,
+                background: "var(--surface-2)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginBottom: 8,
+                }}
+              >
+                <span style={{ fontWeight: 800, fontSize: 15 }}>
+                  {user.businessName || "Business"}
+                </span>
+                <span className="business-badge">Business</span>
+                {user.businessVerified && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#1b5e20",
+                    }}
+                  >
+                    ✓ Verified
+                  </span>
+                )}
+              </div>
+
+              {user.businessCategory && (
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--text-muted)",
+                    marginBottom: 6,
+                  }}
+                >
+                  {user.businessCategory}
+                </div>
+              )}
+
+              {user.businessDescription && (
+                <div style={{ fontSize: 13, color: "var(--text-main)", marginBottom: 8 }}>
+                  {user.businessDescription}
+                </div>
+              )}
+
+              <div style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                {user.businessAddress && (
+                  <div>
+                    <span style={{ fontWeight: 700 }}>Address: </span>
+                    {user.businessAddress}
+                  </div>
+                )}
+                {user.businessHours && (
+                  <div>
+                    <span style={{ fontWeight: 700 }}>Hours: </span>
+                    {user.businessHours}
+                  </div>
+                )}
+                {user.businessWebsite && (
+                  <div>
+                    <span style={{ fontWeight: 700 }}>Website: </span>
+                    <a
+                      href={
+                        /^https?:\/\//i.test(user.businessWebsite)
+                          ? user.businessWebsite
+                          : `https://${user.businessWebsite}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "var(--primary)" }}
+                    >
+                      {user.businessWebsite}
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div
             style={{
