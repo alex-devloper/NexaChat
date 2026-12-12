@@ -5,13 +5,13 @@ import AvatarEditor from "../components/profile/AvatarEditor";
 import Icon from "../components/Icon";
 
 export default function Profile() {
-  const userData = (() => {
+  const [userData, setUserData] = useState(() => {
     try {
       return JSON.parse(sessionStorage.getItem("user") || "{}");
     } catch {
       return {};
     }
-  })();
+  });
 
   const [name, setName] = useState(userData.name || "");
   const [about, setAbout] = useState(userData.about || "");
@@ -59,6 +59,26 @@ export default function Profile() {
     setName(userData.name || "");
     setAbout(userData.about || "");
     setProfilePic(userData.profilePic || "");
+
+    if (userData?.id) {
+      api
+        .get(`/api/user/${userData.id}`)
+        .then((res) => {
+          const fresh = res.data?.user;
+          if (fresh) {
+            setUserData((prev: any) => ({ ...prev, ...fresh }));
+            sessionStorage.setItem(
+              "user",
+              JSON.stringify({ ...userData, ...fresh })
+            );
+            localStorage.setItem(
+              "user",
+              JSON.stringify({ ...userData, ...fresh })
+            );
+          }
+        })
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -92,6 +112,7 @@ export default function Profile() {
       // ✅ update storage
       sessionStorage.setItem("user", JSON.stringify(updatedUser));
       localStorage.setItem("user", JSON.stringify(updatedUser));
+      setUserData(updatedUser);
 
       // ✅ update UI
       setProfilePic(res.data.user.profilePic || "");
