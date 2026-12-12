@@ -3459,24 +3459,26 @@ svg {
   align-items: center;
   height: 100vh;
   height: 100dvh;
-  padding: calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
+  padding: calc(10px + env(safe-area-inset-top)) 20px calc(12px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   overflow: hidden;
 }
 
 .nx-call-stage {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-height: 0;
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
 }
+.nx-call-stage-audio { align-items: center; }
 
 .nx-call-video-wrap {
   width: 100%;
-  max-width: 900px;
-  height: 100%;
+  max-width: 860px;
+  height: 56vh;
+  max-height: 56vh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3491,9 +3493,9 @@ svg {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top));
   right: 16px;
-  width: 120px;
-  height: 160px;
-  border-radius: 14px;
+  width: 104px;
+  height: 138px;
+  border-radius: 12px;
   object-fit: cover;
   border: 2px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
@@ -3502,8 +3504,8 @@ svg {
 }
 
 .nx-call-info { flex: 0 0 auto; text-align: center; padding: 10px 0 8px; }
-.nx-call-name { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; }
-.nx-call-status { margin: 4px 0 0; color: #8696a0; font-size: 14px; }
+.nx-call-name { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.2; }
+.nx-call-status { margin: 4px 0 0; color: #8696a0; font-size: 13px; }
 .nx-call-type {
   margin: 2px 0 0;
   color: #5c6c74;
@@ -3515,17 +3517,18 @@ svg {
 
 .nx-call-controls {
   flex: 0 0 auto;
+  margin-top: auto;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 16px;
-  padding: 4px 0 0;
+  gap: 14px;
+  padding: 2px 0 0;
 }
 .nx-call-control { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
 .nx-call-btn {
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -3589,7 +3592,8 @@ svg {
   .nx-call-screen {
     padding: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
   }
-  .nx-call-video-wrap { max-width: none; border-radius: 14px; }
+  .nx-call-video-wrap { max-width: none; max-height: none; height: 100%; border-radius: 14px; }
+  .nx-call-stage { flex: 1 1 auto; align-items: stretch; }
   .nx-call-local-video {
     width: 86px;
     height: 116px;

@@ -571,7 +571,11 @@ export default function CallOverlay({
         />
       )}
 
-      <div className="nx-call-stage">
+      <div
+        className={`nx-call-stage ${
+          mode === "audio" ? "nx-call-stage-audio" : ""
+        }`}
+      >
         {mode === "video" ? (
           <div className="nx-call-video-wrap">
             <video
