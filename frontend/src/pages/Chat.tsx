@@ -12,6 +12,7 @@ import Navbar from "../components/Navbar";
 import Icon from "../components/Icon";
 import { disablePush, enablePush } from "../lib/push";
 import { openPhotoViewer } from "../lib/photoViewer";
+import { downloadMediaFile } from "../lib/download";
 import SelectedFileChip from "../components/chat/SelectedFileChip";
 import AttachMenu from "../components/chat/AttachMenu";
 import type { AttachMode } from "../components/chat/AttachMenu";
@@ -1770,19 +1771,58 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (m.text.startsWith("[file-image]")) {
       const url = m.text.replace("[file-image]", "");
       return (
-        <img
-          src={url}
-          alt="img"
-          style={{ maxWidth: 230, borderRadius: 10, cursor: "pointer" }}
-          onClick={() => window.open(url, "_blank")}
-        />
+        <div className="media-msg">
+          <img
+            src={mediaUrl(url)}
+            alt="img"
+            style={{
+              maxWidth: 230,
+              borderRadius: 10,
+              cursor: "pointer",
+              display: "block",
+            }}
+            onClick={() => window.open(mediaUrl(url), "_blank")}
+          />
+
+          <button
+            type="button"
+            className="media-dl"
+            title="Download photo"
+            aria-label="Download photo"
+            onClick={(e) => {
+              e.stopPropagation();
+              void downloadMediaFile(url, "photo.jpg");
+            }}
+          >
+            <Icon name="download" size={15} />
+          </button>
+        </div>
       );
     }
 
     if (m.text.startsWith("[file-video]")) {
       const url = m.text.replace("[file-video]", "");
       return (
-        <video src={url} controls style={{ maxWidth: 260, borderRadius: 10 }} />
+        <div className="media-msg">
+          <video
+            src={mediaUrl(url)}
+            controls
+            style={{ maxWidth: 260, borderRadius: 10, display: "block" }}
+          />
+
+          <button
+            type="button"
+            className="media-dl"
+            title="Download video"
+            aria-label="Download video"
+            onClick={(e) => {
+              e.stopPropagation();
+              void downloadMediaFile(url, "video.mp4");
+            }}
+          >
+            <Icon name="download" size={15} />
+          </button>
+        </div>
       );
     }
 

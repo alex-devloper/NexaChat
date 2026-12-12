@@ -3588,6 +3588,35 @@ svg {
 .nx-incoming { justify-content: center; gap: 20px; }
 .nx-incoming-title { margin: 0; font-size: 22px; font-weight: 600; }
 
+/* ---------- Photo / video download ---------- */
+.media-msg {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.media-dl {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  z-index: 2;
+}
+
+.media-dl:hover {
+  background: rgba(0, 0, 0, 0.78);
+}
+
 /* ---------- Message reactions ---------- */
 /* The pill hangs on the bubble's bottom border, like WhatsApp. */
 .msg-reactions {
