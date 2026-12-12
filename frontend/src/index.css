@@ -3627,11 +3627,84 @@ svg {
 .msg-react-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 2px;
   padding: 2px 2px 8px;
   margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
+}
+
+.msg-react-more {
+  margin-left: auto;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.msg-react-grid {
+  margin-top: 2px;
+  width: 236px;
+  max-width: 70vw;
+}
+
+.msg-react-grid-scroll {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 1px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.msg-react-cell {
+  border: none;
+  background: transparent;
+  font-size: 17px;
+  line-height: 1;
+  padding: 4px 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.msg-react-cell:hover {
+  background: var(--surface-3);
+}
+
+.msg-react-custom {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.msg-react-custom input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.msg-react-custom input::placeholder {
+  color: var(--text-muted);
+}
+
+.msg-react-custom button {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: none;
+  background: var(--primary);
+  color: #04140d;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.msg-react-custom button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .msg-react-btn {

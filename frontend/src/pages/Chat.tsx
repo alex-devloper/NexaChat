@@ -131,6 +131,152 @@ function callMessageLabel(text: string) {
 
 const REACTION_OPTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
+/** Emojis shown behind the "+" button, so any mood has a choice. */
+const MORE_REACTIONS = [
+  "😀",
+  "😁",
+  "😃",
+  "😄",
+  "😅",
+  "😆",
+  "😉",
+  "😊",
+  "😋",
+  "😎",
+  "😍",
+  "😘",
+  "🥰",
+  "🤗",
+  "🤔",
+  "😐",
+  "🙄",
+  "😏",
+  "😴",
+  "😌",
+  "😜",
+  "🤩",
+  "🥳",
+  "😔",
+  "😢",
+  "😭",
+  "😤",
+  "😡",
+  "😱",
+  "😳",
+  "🤯",
+  "😷",
+  "🥺",
+  "👌",
+  "👏",
+  "🙌",
+  "🤝",
+  "💪",
+  "👋",
+  "✌️",
+  "🧡",
+  "💛",
+  "💚",
+  "💙",
+  "💜",
+  "🖤",
+  "💯",
+  "🔥",
+  "🎉",
+  "✅",
+  "❌",
+  "⭐",
+  "✨",
+  "💔",
+  "🫶",
+  "🤌",
+];
+
+/** Quick reactions plus a "+" that opens a bigger emoji picker. */
+function ReactionBar({ onPick }: { onPick: (emoji: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [custom, setCustom] = useState("");
+
+  const submitCustom = () => {
+    const emoji = custom.trim();
+    if (!emoji) return;
+
+    onPick(emoji);
+    setCustom("");
+  };
+
+  return (
+    <div className="msg-react-picker" onClick={(e) => e.stopPropagation()}>
+      <div className="msg-react-row">
+        {REACTION_OPTIONS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            className="msg-react-btn"
+            title={`React ${emoji}`}
+            aria-label={`React ${emoji}`}
+            onClick={() => onPick(emoji)}
+          >
+            {emoji}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          className="msg-react-btn msg-react-more"
+          title="More emojis"
+          aria-label="More emojis"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          +
+        </button>
+      </div>
+
+      {open && (
+        <div className="msg-react-grid">
+          <div className="msg-react-grid-scroll">
+            {MORE_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                className="msg-react-cell"
+                title={`React ${emoji}`}
+                aria-label={`React ${emoji}`}
+                onClick={() => onPick(emoji)}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+
+          <div className="msg-react-custom">
+            <input
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                submitCustom();
+              }}
+              placeholder="Apna emoji type karo…"
+              maxLength={16}
+              aria-label="Type your emoji"
+            />
+
+            <button
+              type="button"
+              onClick={submitCustom}
+              disabled={!custom.trim()}
+            >
+              Add
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Groups [{userId, emoji}] into [emoji, userIds] pairs for display. */
 function groupReactions(list: { userId: string; emoji: string }[]) {
   const groups = new Map<string, string[]>();
@@ -2328,24 +2474,12 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                             minWidth: 180,
                           }}
                         >
-                          <div className="msg-react-row">
-                            {REACTION_OPTIONS.map((emoji) => (
-                              <button
-                                key={emoji}
-                                type="button"
-                                className="msg-react-btn"
-                                title={`React ${emoji}`}
-                                aria-label={`React ${emoji}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  sendReaction(m, emoji);
-                                  setDeleteMenuMsg(null);
-                                }}
-                              >
-                                {emoji}
-                              </button>
-                            ))}
-                          </div>
+                          <ReactionBar
+                            onPick={(emoji) => {
+                              sendReaction(m, emoji);
+                              setDeleteMenuMsg(null);
+                            }}
+                          />
 
                           <button
                             onClick={(e) => {

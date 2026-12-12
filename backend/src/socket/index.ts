@@ -23,8 +23,25 @@ const userRoom = (userId: string) => `user:${userId}`;
 
 const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
 
-/** Only these reactions may be stored, so a client cannot send any text. */
+/** Quick reactions shown first; any other emoji is accepted below. */
 const ALLOWED_REACTIONS = new Set(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
+
+const EMOJI_ONLY_PATTERN =
+  /^[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Component}\p{Emoji_Modifier}\u200d\uFE0F]+$/u;
+
+/**
+ * A reaction may be any emoji the user picked or typed, but never plain text.
+ * The string must be short and made only of emoji code points.
+ */
+function isReactionEmoji(value: string): boolean {
+  if (!value || value.length > 16) return false;
+  if (ALLOWED_REACTIONS.has(value)) return true;
+  if (!/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(value)) {
+    return false;
+  }
+
+  return EMOJI_ONLY_PATTERN.test(value);
+}
 const RING_TIMEOUT_MS = 45_000;
 
 type ActiveCall = {
@@ -484,7 +501,7 @@ export function initSocket(server: HttpServer) {
             typeof payload?.emoji === "string" ? payload.emoji.trim() : "";
 
           if (!mongoose.isValidObjectId(messageId)) return;
-          if (!ALLOWED_REACTIONS.has(emoji)) return;
+          if (!isReactionEmoji(emoji)) return;
 
           const message = await Message.findById(messageId);
           if (!message) return;
