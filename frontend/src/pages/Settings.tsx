@@ -62,6 +62,20 @@ export default function Settings() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushNote, setPushNote] = useState("");
 
+  const [accountType, setAccountType] = useState(
+    userData?.accountType || "personal"
+  );
+  const [business, setBusiness] = useState({
+    businessName: userData?.businessName || "",
+    businessCategory: userData?.businessCategory || "",
+    businessDescription: userData?.businessDescription || "",
+    businessAddress: userData?.businessAddress || "",
+    businessWebsite: userData?.businessWebsite || "",
+    businessHours: userData?.businessHours || "",
+  });
+  const [businessBusy, setBusinessBusy] = useState(false);
+  const [businessNote, setBusinessNote] = useState("");
+
   const [pwd, setPwd] = useState({ current: "", next: "", confirm: "" });
   const [pwdBusy, setPwdBusy] = useState(false);
   const [pwdNote, setPwdNote] = useState("");
@@ -78,7 +92,20 @@ export default function Settings() {
 
     api
       .get(`/api/user/${userData.id}`)
-      .then((res) => setShowLastSeen(res.data?.user?.showLastSeen !== false))
+      .then((res) => {
+        setShowLastSeen(res.data?.user?.showLastSeen !== false);
+        if (res.data?.user?.accountType) {
+          setAccountType(res.data.user.accountType);
+        }
+        setBusiness({
+          businessName: res.data?.user?.businessName || "",
+          businessCategory: res.data?.user?.businessCategory || "",
+          businessDescription: res.data?.user?.businessDescription || "",
+          businessAddress: res.data?.user?.businessAddress || "",
+          businessWebsite: res.data?.user?.businessWebsite || "",
+          businessHours: res.data?.user?.businessHours || "",
+        });
+      })
       .catch(() => setShowLastSeen(true));
 
     pushAlreadyEnabled()
@@ -127,6 +154,37 @@ export default function Settings() {
       setPushNote("Could not change notification settings");
     } finally {
       setPushBusy(false);
+    }
+  };
+
+  const saveBusiness = async () => {
+    if (businessBusy) return;
+
+    setBusinessBusy(true);
+    setBusinessNote("");
+
+    try {
+      const payload: Record<string, string> = { accountType };
+      if (accountType === "business") {
+        Object.assign(payload, business);
+      }
+
+      const res = await api.put(`/api/user/update/${userData.id}`, payload);
+      const updatedUser = { ...userData, ...res.data.user };
+      sessionStorage.setItem("user", JSON.stringify(updatedUser));
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+      setBusinessNote(
+        accountType === "business"
+          ? "Business profile saved"
+          : "Switched to personal account"
+      );
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Could not save business profile";
+      setBusinessNote(message);
+    } finally {
+      setBusinessBusy(false);
     }
   };
 
@@ -248,6 +306,137 @@ export default function Settings() {
               Edit profile
             </button>
           </div>
+        </section>
+
+        {/* Business account */}
+        <section className="settings-card">
+          <h3>Business account</h3>
+
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-title">Use as business account</div>
+              <div className="settings-row-desc">
+                Chat and calls stay free. Business use is billed monthly.
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="settings-btn"
+              onClick={() =>
+                setAccountType((prev: string) =>
+                  prev === "business" ? "personal" : "business"
+                )
+              }
+              style={{
+                background:
+                  accountType === "business" ? "#0f9d58" : "var(--surface-3)",
+                color: accountType === "business" ? "#fff" : "var(--text-main)",
+              }}
+            >
+              {accountType === "business" ? "On" : "Off"}
+            </button>
+          </div>
+
+          {accountType === "business" && (
+            <div style={{ padding: "10px 0 14px" }}>
+              <label className="settings-label">Business name</label>
+              <input
+                className="settings-input"
+                value={business.businessName}
+                onChange={(e) =>
+                  setBusiness({ ...business, businessName: e.target.value })
+                }
+                placeholder="Your business name"
+              />
+
+              <label className="settings-label">Category</label>
+              <input
+                className="settings-input"
+                value={business.businessCategory}
+                onChange={(e) =>
+                  setBusiness({ ...business, businessCategory: e.target.value })
+                }
+                placeholder="e.g. Retail, Services, Food"
+              />
+
+              <label className="settings-label">Description</label>
+              <textarea
+                className="settings-input"
+                style={{ minHeight: 70, resize: "vertical" }}
+                value={business.businessDescription}
+                onChange={(e) =>
+                  setBusiness({ ...business, businessDescription: e.target.value })
+                }
+                placeholder="What does your business do?"
+              />
+
+              <label className="settings-label">Address</label>
+              <input
+                className="settings-input"
+                value={business.businessAddress}
+                onChange={(e) =>
+                  setBusiness({ ...business, businessAddress: e.target.value })
+                }
+                placeholder="Street, city, country"
+              />
+
+              <label className="settings-label">Website</label>
+              <input
+                className="settings-input"
+                value={business.businessWebsite}
+                onChange={(e) =>
+                  setBusiness({ ...business, businessWebsite: e.target.value })
+                }
+                placeholder="https://example.com"
+              />
+
+              <label className="settings-label">Hours</label>
+              <input
+                className="settings-input"
+                value={business.businessHours}
+                onChange={(e) =>
+                  setBusiness({ ...business, businessHours: e.target.value })
+                }
+                placeholder="Mon-Fri 9:00-18:00"
+              />
+
+              <button
+                type="button"
+                className="settings-btn"
+                onClick={saveBusiness}
+                disabled={businessBusy}
+                style={{ marginTop: 12, width: "100%" }}
+              >
+                {businessBusy ? "Saving…" : "Save business profile"}
+              </button>
+
+              {businessNote && (
+                <div className="settings-note">{businessNote}</div>
+              )}
+
+              <div className="settings-note" style={{ marginTop: 8 }}>
+                Billing and payment for business use will be added in the next
+                update.
+              </div>
+            </div>
+          )}
+
+          {accountType !== "business" && (
+            <button
+              type="button"
+              className="settings-btn"
+              onClick={saveBusiness}
+              disabled={businessBusy}
+              style={{ marginTop: 8, width: "100%" }}
+            >
+              {businessBusy ? "Saving…" : "Save account type"}
+            </button>
+          )}
+
+          {businessNote && accountType !== "business" && (
+            <div className="settings-note">{businessNote}</div>
+          )}
         </section>
 
         {/* Privacy */}

@@ -28,7 +28,7 @@ router.get("/:userId", requireAuth, async (req, res) => {
       participants: new mongoose.Types.ObjectId(userId),
     })
       .sort({ lastMessageTime: -1 })
-      .populate("participants", "name username profilePic");
+      .populate("participants", "name username profilePic accountType");
 
     const chats = conversations
       .map((conv) => {
@@ -37,6 +37,7 @@ router.get("/:userId", requireAuth, async (req, res) => {
           name?: string;
           username?: string;
           profilePic?: string;
+          accountType?: string;
         }>;
 
         const other = participants.find((p) => p._id.toString() !== userId);
@@ -53,6 +54,7 @@ router.get("/:userId", requireAuth, async (req, res) => {
           name: other.name || other.username || "User",
           username: other.username || "",
           profilePic: other.profilePic || "",
+          accountType: other.accountType || "personal",
           lastMessage: cleared ? "" : conv.lastMessage || "",
           lastMessageTime: conv.lastMessageTime,
           isSeen: true,

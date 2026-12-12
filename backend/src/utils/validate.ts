@@ -13,6 +13,12 @@ export const LIMITS = {
   replyText: 200,
   search: 40,
   profilePic: 500,
+  businessName: 80,
+  businessCategory: 60,
+  businessDescription: 300,
+  businessAddress: 200,
+  businessWebsite: 200,
+  businessHours: 120,
 } as const;
 
 export const USERNAME_PATTERN = /^[a-z0-9._]{3,24}$/;

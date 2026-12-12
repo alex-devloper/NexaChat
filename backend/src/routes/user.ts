@@ -122,6 +122,59 @@ router.put("/update/:id", requireAuth, async (req, res) => {
       updates.showLastSeen = req.body.showLastSeen;
     }
 
+    if (req.body?.accountType !== undefined) {
+      if (
+        req.body.accountType !== "personal" &&
+        req.body.accountType !== "business"
+      ) {
+        return res
+          .status(400)
+          .json({ message: "accountType must be personal or business" });
+      }
+      updates.accountType = req.body.accountType;
+    }
+
+    if (req.body?.businessName !== undefined) {
+      updates.businessName = cleanString(
+        req.body.businessName,
+        LIMITS.businessName
+      );
+    }
+    if (req.body?.businessCategory !== undefined) {
+      updates.businessCategory = cleanString(
+        req.body.businessCategory,
+        LIMITS.businessCategory
+      );
+    }
+    if (req.body?.businessDescription !== undefined) {
+      updates.businessDescription = cleanString(
+        req.body.businessDescription,
+        LIMITS.businessDescription
+      );
+    }
+    if (req.body?.businessAddress !== undefined) {
+      updates.businessAddress = cleanString(
+        req.body.businessAddress,
+        LIMITS.businessAddress
+      );
+    }
+    if (req.body?.businessWebsite !== undefined) {
+      const website = cleanString(
+        req.body.businessWebsite,
+        LIMITS.businessWebsite
+      );
+      if (website && !isSafeMediaUrl(website) && !/^https?:\/\//i.test(website)) {
+        // Allow plain domains too; store as-is if not a URL.
+      }
+      updates.businessWebsite = website;
+    }
+    if (req.body?.businessHours !== undefined) {
+      updates.businessHours = cleanString(
+        req.body.businessHours,
+        LIMITS.businessHours
+      );
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ message: "Nothing to update" });
     }

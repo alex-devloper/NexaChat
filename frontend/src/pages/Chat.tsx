@@ -36,6 +36,7 @@ type ChatItem = {
   isSeen: boolean;
   unreadCount?: number;
   profilePic?: string;
+  accountType?: string;
 };
 
 type SelectedUser = {
@@ -44,6 +45,7 @@ type SelectedUser = {
   name: string;
   username?: string;
   profilePic?: string; // ✅ ADDED
+  accountType?: string;
 };
 
 type MsgStatus = "sending" | "sent" | "delivered" | "seen" | "failed";
@@ -2200,6 +2202,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                       name: chat.name || chat.username || "User",
                       username: chat.username,
                       profilePic: chat.profilePic || "",
+                      accountType: chat.accountType,
                     })
                   }
                   className="chat-item"
@@ -2247,6 +2250,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                         className="chat-name"
                       >
                         {chat.name || chat.username || "User"}
+                        {chat.accountType === "business" && (
+                          <span className="business-badge">Business</span>
+                        )}
                         {isOnline && <span className="online-dot" />}
                       </div>
                     </div>
@@ -2338,6 +2344,11 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     onClick={() => navigate(`/user/${selectedUser.userId}`)}
                   >
                     {selectedUser.name}
+                    {selectedUser.accountType === "business" && (
+                      <span className="business-badge business-badge--header">
+                        Business
+                      </span>
+                    )}
                   </h2>
 
                   {typingUserId === selectedUser.userId ? (

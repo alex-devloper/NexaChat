@@ -15,6 +15,17 @@ export interface IUser extends Document {
   resetTokenHash?: string | null;
   resetTokenExpiry?: Date | null;
   tokenVersion: number;
+  // Business model: personal accounts are free; business accounts are billed.
+  accountType: "personal" | "business";
+  plan: "free" | "pro" | "business";
+  planExpiresAt?: Date | null;
+  businessName: string;
+  businessCategory: string;
+  businessDescription: string;
+  businessAddress: string;
+  businessWebsite: string;
+  businessHours: string;
+  businessVerified: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +62,25 @@ const userSchema = new Schema<IUser>(
     resetTokenExpiry: { type: Date, default: null },
     // Bumped on password change/reset so old JWTs stop working.
     tokenVersion: { type: Number, default: 0 },
+    // Business model: personal accounts are free; business accounts are billed.
+    accountType: {
+      type: String,
+      enum: ["personal", "business"],
+      default: "personal",
+    },
+    plan: {
+      type: String,
+      enum: ["free", "pro", "business"],
+      default: "free",
+    },
+    planExpiresAt: { type: Date, default: null },
+    businessName: { type: String, default: "" },
+    businessCategory: { type: String, default: "" },
+    businessDescription: { type: String, default: "" },
+    businessAddress: { type: String, default: "" },
+    businessWebsite: { type: String, default: "" },
+    businessHours: { type: String, default: "" },
+    businessVerified: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -66,6 +96,17 @@ export function toPublicUser(user: IUser) {
     isOnline: !!user.isOnline,
     lastSeen: user.lastSeen,
     showLastSeen: user.showLastSeen !== false,
+    accountType: user.accountType || "personal",
+    isBusiness: user.accountType === "business",
+    plan: user.plan || "free",
+    planExpiresAt: user.planExpiresAt || null,
+    businessName: user.businessName || "",
+    businessCategory: user.businessCategory || "",
+    businessDescription: user.businessDescription || "",
+    businessAddress: user.businessAddress || "",
+    businessWebsite: user.businessWebsite || "",
+    businessHours: user.businessHours || "",
+    businessVerified: !!user.businessVerified,
   };
 }
 

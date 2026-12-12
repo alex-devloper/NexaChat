@@ -3617,6 +3617,27 @@ svg {
   background: rgba(0, 0, 0, 0.78);
 }
 
+/* ---------- Business badge ---------- */
+.business-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #e8f5e9;
+  color: #1b5e20;
+  border: 1px solid #a5d6a7;
+  vertical-align: middle;
+}
+
+.business-badge--header {
+  font-size: 11px;
+  margin-left: 8px;
+}
+
 /* ---------- Message reactions ---------- */
 /* The pill hangs on the bubble's bottom border, like WhatsApp. */
 .msg-reactions {
