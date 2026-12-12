@@ -423,8 +423,8 @@ export default function AlertsHost() {
 
       {/* Incoming call screen */}
       {incoming && !active && (
-        <div className="nx-call-screen">
-          <div style={{ marginTop: 24, textAlign: "center" }}>
+        <div className="nx-call-screen nx-incoming">
+          <div style={{ textAlign: "center" }}>
             <div className="nx-call-audio-visual" style={{ margin: "0 auto 16px" }}>
               <span className="nx-call-pulse" />
               <span className="nx-call-pulse nx-call-pulse-2" />
@@ -453,26 +453,30 @@ export default function AlertsHost() {
           </div>
 
           <div className="nx-call-controls">
-            <button
-              className="nx-call-btn nx-call-btn-end"
-              onClick={declineCall}
-              aria-label="Decline call"
-            >
-              <Icon name="close" size={24} />
-              <span>Decline</span>
-            </button>
+            <div className="nx-call-control">
+              <button
+                className="nx-call-btn nx-call-btn-end"
+                onClick={declineCall}
+                aria-label="Decline call"
+              >
+                <Icon name="close" size={24} />
+              </button>
+              <span className="nx-call-btn-label">Decline</span>
+            </div>
 
-            <button
-              className="nx-call-btn active-success"
-              onClick={acceptCall}
-              aria-label="Accept call"
-            >
-              <Icon
-                name={incoming.callType === "video" ? "video" : "phone"}
-                size={24}
-              />
-              <span>Accept</span>
-            </button>
+            <div className="nx-call-control">
+              <button
+                className="nx-call-btn active-success"
+                onClick={acceptCall}
+                aria-label="Accept call"
+              >
+                <Icon
+                  name={incoming.callType === "video" ? "video" : "phone"}
+                  size={24}
+                />
+              </button>
+              <span className="nx-call-btn-label">Accept</span>
+            </div>
           </div>
         </div>
       )}

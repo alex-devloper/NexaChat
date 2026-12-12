@@ -3446,79 +3446,106 @@ svg {
     transition-duration: 0.001ms !important;
   }
 }
-/* NexaChat redesigned call screen */
+
+/* NexaChat responsive call screen */
 .nx-call-screen {
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: radial-gradient(120% 120% at 50% 0%, #1a2f2a 0%, #0b141a 55%, #050a0e 100%);
+  background: radial-gradient(120% 120% at 50% 0%, #142a24 0%, #0b141a 55%, #050a0e 100%);
   color: #e9edef;
   display: flex;
   flex-direction: column;
-  padding: 20px 18px 28px;
-  gap: 14px;
+  align-items: center;
+  height: 100vh;
+  height: 100dvh;
+  padding: calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
   box-sizing: border-box;
-}
-
-.nx-call-top { display: flex; align-items: center; }
-
-.nx-call-identity { display: flex; align-items: center; gap: 14px; }
-
-.nx-call-avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
   overflow: hidden;
-  background: #202c33;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
 }
-.nx-call-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-.nx-call-name { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.2; }
-.nx-call-status { margin: 2px 0 0; color: #8696a0; font-size: 13px; }
-.nx-call-type {
-  margin: 2px 0 0;
-  color: #5c6c74;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-}
-.nx-call-diag { margin: 4px 0 0; color: #ff6b6b; font-size: 10px; opacity: 0.85; }
-
-.nx-call-media {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.nx-call-stage {
+  flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .nx-call-video-wrap {
-  position: relative;
   width: 100%;
+  max-width: 900px;
   height: 100%;
-  max-height: 68vh;
-  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
   overflow: hidden;
   background: #000;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
 .nx-call-remote-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 .nx-call-local-video {
-  position: absolute;
-  right: 14px;
-  top: 14px;
-  width: 104px;
-  height: 144px;
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 16px;
+  width: 120px;
+  height: 160px;
   border-radius: 14px;
   object-fit: cover;
   border: 2px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  background: #000;
+  z-index: 2;
 }
+
+.nx-call-info { flex: 0 0 auto; text-align: center; padding: 10px 0 8px; }
+.nx-call-name { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; }
+.nx-call-status { margin: 4px 0 0; color: #8696a0; font-size: 14px; }
+.nx-call-type {
+  margin: 2px 0 0;
+  color: #5c6c74;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+}
+.nx-call-diag { margin: 4px 0 0; color: #ff6b6b; font-size: 10px; opacity: 0.85; }
+
+.nx-call-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 16px;
+  padding: 4px 0 0;
+}
+.nx-call-control { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+.nx-call-btn {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e9edef;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  backdrop-filter: blur(10px);
+}
+.nx-call-btn:hover { background: rgba(255, 255, 255, 0.15); transform: translateY(-2px); }
+.nx-call-btn:active { transform: scale(0.95); }
+.nx-call-btn:disabled { opacity: 0.5; cursor: wait; }
+.nx-call-btn.active-danger { background: rgba(255, 59, 48, 0.2); border-color: rgba(255, 59, 48, 0.45); }
+.nx-call-btn.active-success { background: rgba(23, 185, 120, 0.22); border-color: rgba(23, 185, 120, 0.45); }
+.nx-call-btn-end { background: rgba(255, 59, 48, 0.95); border-color: transparent; }
+.nx-call-btn-end:hover { background: #ff3b30; }
+.nx-call-btn-label { font-size: 11px; font-weight: 600; color: #aebac1; line-height: 1; }
 
 .nx-call-audio-visual {
   position: relative;
@@ -3553,35 +3580,40 @@ svg {
   z-index: 1;
 }
 .nx-call-audio-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.nx-call-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-.nx-call-controls {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  flex-wrap: wrap;
+.nx-incoming { justify-content: center; gap: 20px; }
+.nx-incoming-title { margin: 0; font-size: 22px; font-weight: 600; }
+
+@media (max-width: 640px) {
+  .nx-call-screen {
+    padding: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  .nx-call-video-wrap { max-width: none; border-radius: 14px; }
+  .nx-call-local-video {
+    width: 86px;
+    height: 116px;
+    right: 10px;
+    top: calc(8px + env(safe-area-inset-top));
+    border-radius: 10px;
+  }
+  .nx-call-info { padding: 8px 0 6px; }
+  .nx-call-name { font-size: 20px; }
+  .nx-call-status { font-size: 12px; }
+  .nx-call-type { font-size: 10px; }
+  .nx-call-controls { gap: 6px; width: 100%; max-width: 100%; justify-content: center; }
+  .nx-call-control { min-width: 0; }
+  .nx-call-btn { width: 48px; height: 48px; }
+  .nx-call-btn-label { font-size: 9px; }
+  .nx-call-audio-visual { width: 190px; height: 190px; }
+  .nx-call-audio-avatar { width: 124px; height: 124px; }
 }
 
-.nx-call-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #e9edef;
-  border-radius: 18px;
-  padding: 12px 14px;
-  min-width: 72px;
-  cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-  backdrop-filter: blur(10px);
+@media (max-height: 620px) {
+  .nx-call-info { padding: 4px 0; }
+  .nx-call-name { font-size: 18px; }
+  .nx-call-btn { width: 46px; height: 46px; }
+  .nx-call-local-video { width: 72px; height: 96px; }
+  .nx-call-audio-visual { width: 160px; height: 160px; }
+  .nx-call-audio-avatar { width: 110px; height: 110px; }
 }
-.nx-call-btn:hover { background: rgba(255, 255, 255, 0.12); transform: translateY(-2px); }
-.nx-call-btn:disabled { opacity: 0.5; cursor: wait; }
-.nx-call-btn svg { color: inherit; }
-.nx-call-btn span { font-size: 11px; font-weight: 600; color: #aebac1; }
-.nx-call-btn.active-danger { background: rgba(255, 59, 48, 0.2); border-color: rgba(255, 59, 48, 0.45); }
-.nx-call-btn.active-success { background: rgba(23, 185, 120, 0.2); border-color: rgba(23, 185, 120, 0.45); }
-.nx-call-btn-end { background: rgba(255, 59, 48, 0.92); border-color: transparent; }
-.nx-call-btn-end:hover { background: #ff3b30; transform: translateY(-2px); }
-.nx-call-btn-end span { color: #fff; }
