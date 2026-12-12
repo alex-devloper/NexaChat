@@ -323,7 +323,7 @@ export default function Profile() {
         </div>
 
         {/* Business details (read-only; edit in Settings) */}
-        {(userData?.accountType === "business" || userData?.isBusiness) && (
+        {(userData?.accountType === "business" || userData?.isBusiness) && userData?.businessActive && (
           <div
             style={{
               marginTop: 14,

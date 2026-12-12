@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import Conversation from "../models/Conversation";
 import { requireAuth } from "../middleware/auth";
+import { isBusinessActive } from "../models/User";
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get("/:userId", requireAuth, async (req, res) => {
       participants: new mongoose.Types.ObjectId(userId),
     })
       .sort({ lastMessageTime: -1 })
-      .populate("participants", "name username profilePic accountType");
+      .populate("participants", "name username profilePic accountType plan planExpiresAt");
 
     const chats = conversations
       .map((conv) => {
@@ -38,6 +39,8 @@ router.get("/:userId", requireAuth, async (req, res) => {
           username?: string;
           profilePic?: string;
           accountType?: string;
+          plan?: string;
+          planExpiresAt?: Date | null;
         }>;
 
         const other = participants.find((p) => p._id.toString() !== userId);
@@ -55,6 +58,7 @@ router.get("/:userId", requireAuth, async (req, res) => {
           username: other.username || "",
           profilePic: other.profilePic || "",
           accountType: other.accountType || "personal",
+          businessActive: isBusinessActive(other as any),
           lastMessage: cleared ? "" : conv.lastMessage || "",
           lastMessageTime: conv.lastMessageTime,
           isSeen: true,

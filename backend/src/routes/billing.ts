@@ -1,0 +1,142 @@
+import { Router } from "express";
+import crypto from "crypto";
+import mongoose from "mongoose";
+import User, { toPublicUser } from "../models/User";
+import { requireAuth } from "../middleware/auth";
+
+const router = Router();
+
+const PLAN_PRICES_PAISE: Record<string, number> = {
+  pro: 29900,
+  business: 99900,
+};
+
+function razorpayConfigured(): boolean {
+  return !!process.env.RAZORPAY_KEY_ID && !!process.env.RAZORPAY_KEY_SECRET;
+}
+
+/** GET /api/billing/status — current plan info for the signed-in user. */
+router.get("/status", requireAuth, async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const active =
+      user.accountType === "business" &&
+      !!user.planExpiresAt &&
+      new Date(user.planExpiresAt).getTime() > Date.now();
+
+    return res.json({
+      accountType: user.accountType,
+      plan: user.plan,
+      planExpiresAt: user.planExpiresAt,
+      active,
+      configured: razorpayConfigured(),
+      prices: PLAN_PRICES_PAISE,
+    });
+  } catch (err) {
+    console.error("billing status error:", err);
+    return res.status(500).json({ message: "Could not load billing status" });
+  }
+});
+
+/** POST /api/billing/create-order — { plan: "pro"|"business" } */
+router.post("/create-order", requireAuth, async (req, res) => {
+  try {
+    if (!razorpayConfigured()) {
+      return res.status(503).json({ message: "Billing is not configured" });
+    }
+
+    const plan = req.body?.plan;
+    if (plan !== "pro" && plan !== "business") {
+      return res.status(400).json({ message: "plan must be pro or business" });
+    }
+
+    const amount = PLAN_PRICES_PAISE[plan];
+    const keyId = process.env.RAZORPAY_KEY_ID as string;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET as string;
+
+    const receipt = `nx_${req.userId}_${Date.now()}`.slice(0, 40);
+
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        amount,
+        currency: "INR",
+        receipt,
+        notes: { userId: req.userId, plan },
+      }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error("razorpay create-order failed:", response.status, text);
+      return res.status(502).json({ message: "Could not create payment order" });
+    }
+
+    const order = (await response.json()) as { id: string; amount: number; currency: string };
+
+    return res.json({
+      keyId,
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      plan,
+    });
+  } catch (err) {
+    console.error("create-order error:", err);
+    return res.status(500).json({ message: "Could not create payment order" });
+  }
+});
+
+/** POST /api/billing/verify — verify signature and activate plan. */
+router.post("/verify", requireAuth, async (req, res) => {
+  try {
+    if (!razorpayConfigured()) {
+      return res.status(503).json({ message: "Billing is not configured" });
+    }
+
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, plan } =
+      req.body || {};
+
+    if (
+      typeof razorpay_order_id !== "string" ||
+      typeof razorpay_payment_id !== "string" ||
+      typeof razorpay_signature !== "string" ||
+      (plan !== "pro" && plan !== "business")
+    ) {
+      return res.status(400).json({ message: "Invalid payment details" });
+    }
+
+    const keySecret = process.env.RAZORPAY_KEY_SECRET as string;
+    const expected = crypto
+      .createHmac("sha256", keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest("hex");
+
+    if (expected !== razorpay_signature) {
+      return res.status(400).json({ message: "Payment verification failed" });
+    }
+
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    user.accountType = "business";
+    user.plan = plan;
+    user.planExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    await user.save();
+
+    return res.json({ user: toPublicUser(user) });
+  } catch (err) {
+    console.error("verify error:", err);
+    return res.status(500).json({ message: "Could not verify payment" });
+  }
+});
+
+export default router;

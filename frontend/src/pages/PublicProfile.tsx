@@ -15,6 +15,7 @@ type UserProfile = {
   lastSeen?: string | null;
   accountType?: string;
   isBusiness?: boolean;
+  businessActive?: boolean;
   businessName?: string;
   businessCategory?: string;
   businessDescription?: string;
@@ -147,7 +148,7 @@ export default function PublicProfile() {
             {user.about ? user.about : "No bio"}
           </div>
 
-          {(user.isBusiness || user.accountType === "business") && (
+          {(user.isBusiness || user.accountType === "business") && user.businessActive && (
             <div
               style={{
                 marginTop: 14,

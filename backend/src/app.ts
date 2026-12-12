@@ -10,6 +10,7 @@ import messageRoutes from "./routes/messages";
 import uploadRoutes from "./routes/upload";
 import pushRoutes from "./routes/push";
 import callRoutes from "./routes/calls";
+import billingRoutes from "./routes/billing";
 import { apiLimiter } from "./middleware/rateLimit";
 
 const app = express();
@@ -73,6 +74,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/push", pushRoutes);
 app.use("/api/calls", callRoutes);
+app.use("/api/billing", billingRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Not found" });

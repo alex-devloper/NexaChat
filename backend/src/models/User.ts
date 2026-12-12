@@ -107,7 +107,14 @@ export function toPublicUser(user: IUser) {
     businessWebsite: user.businessWebsite || "",
     businessHours: user.businessHours || "",
     businessVerified: !!user.businessVerified,
+    businessActive: isBusinessActive(user),
   };
+}
+
+export function isBusinessActive(user: any): boolean {
+  if (!user || user.accountType !== "business") return false;
+  if (!user.planExpiresAt) return false;
+  return new Date(user.planExpiresAt).getTime() > Date.now();
 }
 
 export default mongoose.model<IUser>("User", userSchema);

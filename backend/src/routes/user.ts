@@ -91,7 +91,7 @@ router.put("/update/:id", requireAuth, async (req, res) => {
         .json({ message: "You can only update your own profile" });
     }
 
-    const updates: Record<string, string | boolean> = {};
+    const updates: Record<string, unknown> = {};
 
     if (req.body?.name !== undefined) {
       const name = cleanString(req.body.name, LIMITS.name);
@@ -132,6 +132,34 @@ router.put("/update/:id", requireAuth, async (req, res) => {
           .json({ message: "accountType must be personal or business" });
       }
       updates.accountType = req.body.accountType;
+
+      // Switching to business grants a short trial if there is no active plan.
+      if (req.body.accountType === "business") {
+        const existing = await User.findById(req.params.id).select(
+          "plan planExpiresAt"
+        );
+        const hasActivePaid =
+          existing?.plan &&
+          existing.plan !== "free" &&
+          existing?.planExpiresAt &&
+          new Date(existing.planExpiresAt).getTime() > Date.now();
+        const hasActiveTrial =
+          existing?.plan === "free" &&
+          existing?.planExpiresAt &&
+          new Date(existing.planExpiresAt).getTime() > Date.now();
+        if (!hasActivePaid && !hasActiveTrial) {
+          updates.plan = "free";
+          updates.planExpiresAt = new Date(
+            Date.now() + 7 * 24 * 60 * 60 * 1000
+          );
+        }
+      }
+
+      // Switching back to personal clears billing state.
+      if (req.body.accountType === "personal") {
+        updates.plan = "free";
+        updates.planExpiresAt = null;
+      }
     }
 
     if (req.body?.businessName !== undefined) {

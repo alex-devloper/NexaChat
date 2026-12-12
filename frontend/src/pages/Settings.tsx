@@ -76,6 +76,10 @@ export default function Settings() {
   const [businessBusy, setBusinessBusy] = useState(false);
   const [businessNote, setBusinessNote] = useState("");
 
+  const [planStatus, setPlanStatus] = useState<any>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [billingNote, setBillingNote] = useState("");
+
   const [pwd, setPwd] = useState({ current: "", next: "", confirm: "" });
   const [pwdBusy, setPwdBusy] = useState(false);
   const [pwdNote, setPwdNote] = useState("");
@@ -107,6 +111,11 @@ export default function Settings() {
         });
       })
       .catch(() => setShowLastSeen(true));
+
+    api
+      .get("/api/billing/status")
+      .then((res) => setPlanStatus(res.data))
+      .catch(() => setPlanStatus(null));
 
     pushAlreadyEnabled()
       .then(setPushOn)
@@ -185,6 +194,74 @@ export default function Settings() {
       setBusinessNote(message);
     } finally {
       setBusinessBusy(false);
+    }
+  };
+
+  const loadRazorpayScript = () =>
+    new Promise<boolean>((resolve) => {
+      if ((window as any).Razorpay) return resolve(true);
+      const s = document.createElement("script");
+      s.src = "https://checkout.razorpay.com/v1/checkout.js";
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      document.body.appendChild(s);
+    });
+
+  const upgradePlan = async (plan: "pro" | "business") => {
+    if (billingBusy) return;
+    setBillingBusy(true);
+    setBillingNote("");
+
+    try {
+      const ok = await loadRazorpayScript();
+      if (!ok) {
+        setBillingNote("Could not load the payment gateway");
+        setBillingBusy(false);
+        return;
+      }
+
+      const orderRes = await api.post("/api/billing/create-order", { plan });
+      const { keyId, orderId, amount, currency } = orderRes.data;
+
+      const rzp = new (window as any).Razorpay({
+        key: keyId,
+        amount,
+        currency,
+        name: "NexaChat",
+        description: `${plan} plan`,
+        order_id: orderId,
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await api.post("/api/billing/verify", {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              plan,
+            });
+            const updatedUser = { ...userData, ...verifyRes.data.user };
+            sessionStorage.setItem("user", JSON.stringify(updatedUser));
+            localStorage.setItem("user", JSON.stringify(updatedUser));
+            setBillingNote("Payment successful. Plan activated.");
+            const st = await api.get("/api/billing/status");
+            setPlanStatus(st.data);
+          } catch {
+            setBillingNote("Payment verification failed");
+          } finally {
+            setBillingBusy(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setBillingBusy(false),
+        },
+        theme: { color: "#0f9d58" },
+      });
+      rzp.open();
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Could not start payment";
+      setBillingNote(message);
+      setBillingBusy(false);
     }
   };
 
@@ -437,6 +514,99 @@ export default function Settings() {
           {businessNote && accountType !== "business" && (
             <div className="settings-note">{businessNote}</div>
           )}
+        </section>
+
+        {/* Plan & billing */}
+        <section className="settings-card">
+          <h3>Plan &amp; billing</h3>
+
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-title">Current plan</div>
+              <div className="settings-row-desc">
+                {planStatus?.plan || userData?.plan || "free"}
+                {planStatus?.active ? " · Active" : " · Inactive"}
+                {planStatus?.planExpiresAt
+                  ? ` · until ${new Date(
+                      planStatus.planExpiresAt
+                    ).toLocaleDateString()}`
+                  : ""}
+              </div>
+            </div>
+          </div>
+
+          {!planStatus?.configured && (
+            <div className="settings-note" style={{ marginTop: 8 }}>
+              Billing is not configured yet. Add RAZORPAY_KEY_ID and
+              RAZORPAY_KEY_SECRET on the server to enable payments.
+            </div>
+          )}
+
+          {accountType === "business" && planStatus?.configured && (
+            <div style={{ padding: "10px 0 14px" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gap: 10,
+                  gridTemplateColumns: "1fr 1fr",
+                }}
+              >
+                <div
+                  style={{
+                    padding: 12,
+                    border: "1px solid var(--border)",
+                    borderRadius: 12,
+                    background: "var(--surface-2)",
+                  }}
+                >
+                  <div style={{ fontWeight: 800 }}>Pro</div>
+                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    ₹299 / month
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-btn"
+                    onClick={() => upgradePlan("pro")}
+                    disabled={billingBusy}
+                    style={{ marginTop: 8, width: "100%" }}
+                  >
+                    {billingBusy ? "Please wait…" : "Upgrade to Pro"}
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    padding: 12,
+                    border: "1px solid var(--border)",
+                    borderRadius: 12,
+                    background: "var(--surface-2)",
+                  }}
+                >
+                  <div style={{ fontWeight: 800 }}>Business</div>
+                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    ₹999 / month
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-btn"
+                    onClick={() => upgradePlan("business")}
+                    disabled={billingBusy}
+                    style={{ marginTop: 8, width: "100%" }}
+                  >
+                    {billingBusy ? "Please wait…" : "Upgrade to Business"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {accountType !== "business" && (
+            <div className="settings-note" style={{ marginTop: 8 }}>
+              Switch to a business account to see paid plans.
+            </div>
+          )}
+
+          {billingNote && <div className="settings-note">{billingNote}</div>}
         </section>
 
         {/* Privacy */}
