@@ -22,6 +22,9 @@ const onlineUsers = new Map<string, OnlineUser>();
 const userRoom = (userId: string) => `user:${userId}`;
 
 const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
+
+/** Only these reactions may be stored, so a client cannot send any text. */
+const ALLOWED_REACTIONS = new Set(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
 const RING_TIMEOUT_MS = 45_000;
 
 type ActiveCall = {
@@ -246,6 +249,7 @@ export function initSocket(server: HttpServer) {
 
     // Abuse protection per connection.
     const messageLimiter = createLimiter(30, 10_000);
+    const reactionLimiter = createLimiter(60, 10_000);
     const typingLimiter = createLimiter(25, 10_000);
     const callLimiter = createLimiter(40, 60_000);
     // ICE trickles after the ring: host, then STUN, then TURN/relay
@@ -465,6 +469,75 @@ export function initSocket(server: HttpServer) {
           });
         } catch (err) {
           console.error("markSeen error:", err);
+        }
+      }
+    );
+
+    socket.on(
+      "reactMessage",
+      async (payload: { messageId?: string; emoji?: string }) => {
+        try {
+          if (!reactionLimiter()) return;
+
+          const messageId = String(payload?.messageId || "");
+          const emoji =
+            typeof payload?.emoji === "string" ? payload.emoji.trim() : "";
+
+          if (!mongoose.isValidObjectId(messageId)) return;
+          if (!ALLOWED_REACTIONS.has(emoji)) return;
+
+          const message = await Message.findById(messageId);
+          if (!message) return;
+
+          // Only the two people in this chat may react to the message.
+          if (
+            message.sender.toString() !== userId &&
+            message.receiver.toString() !== userId
+          ) {
+            return;
+          }
+
+          const reactions = [...(message.reactions || [])];
+          const index = reactions.findIndex(
+            (reaction) => reaction.userId.toString() === userId
+          );
+
+          if (index === -1) {
+            reactions.push({
+              userId: new mongoose.Types.ObjectId(userId),
+              emoji,
+            });
+          } else if (reactions[index].emoji === emoji) {
+            // Tapping the same emoji again removes the reaction.
+            reactions.splice(index, 1);
+          } else {
+            reactions[index] = {
+              userId: new mongoose.Types.ObjectId(userId),
+              emoji,
+            };
+          }
+
+          message.reactions = reactions;
+          await message.save();
+
+          const out = {
+            messageId: message._id.toString(),
+            reactions: reactions.map((reaction) => ({
+              userId: reaction.userId.toString(),
+              emoji: reaction.emoji,
+            })),
+          };
+
+          io.to(userRoom(message.sender.toString())).emit(
+            "messageReaction",
+            out
+          );
+          io.to(userRoom(message.receiver.toString())).emit(
+            "messageReaction",
+            out
+          );
+        } catch (err) {
+          console.error("reactMessage error:", err);
         }
       }
     );
@@ -887,13 +960,17 @@ export function initSocket(server: HttpServer) {
         const call = activeCalls.get(String(payload?.callId || ""));
         if (!call || call.toUserId !== userId) return;
 
+        // Keep the real reason so the log says "missed" (no answer) instead of
+        // always "declined".
+        const reason = cleanString(payload?.reason, 80) || "declined";
+
         io.to(userRoom(call.fromUserId)).emit("callRejected", {
           callId: call.callId,
           fromUserId: userId,
-          reason: cleanString(payload?.reason, 80) || "declined",
+          reason,
         });
 
-        endActiveCall(call, "declined");
+        endActiveCall(call, reason);
       }
     );
 

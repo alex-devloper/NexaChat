@@ -45,7 +45,7 @@ type SelectedUser = {
   profilePic?: string; // ✅ ADDED
 };
 
-type MsgStatus = "sending" | "sent" | "delivered" | "seen";
+type MsgStatus = "sending" | "sent" | "delivered" | "seen" | "failed";
 
 const CALL_MARK = "[call]";
 const CONTACT_MARK = "[contact]";
@@ -129,6 +129,23 @@ function callMessageLabel(text: string) {
   return `Missed ${kind.toLowerCase()} call`;
 }
 
+const REACTION_OPTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+/** Groups [{userId, emoji}] into [emoji, userIds] pairs for display. */
+function groupReactions(list: { userId: string; emoji: string }[]) {
+  const groups = new Map<string, string[]>();
+
+  for (const reaction of list) {
+    if (!reaction?.emoji) continue;
+
+    const users = groups.get(reaction.emoji) || [];
+    users.push(reaction.userId);
+    groups.set(reaction.emoji, users);
+  }
+
+  return [...groups.entries()];
+}
+
 type Msg = {
   _id?: string;
   tempId?: string;
@@ -149,10 +166,20 @@ type Msg = {
   // ✅ DELETE SYSTEM
   isDeletedForEveryone?: boolean;
   deletedFor?: string[];
+
+  // ✅ REACTIONS (one per user per message)
+  reactions?: { userId: string; emoji: string }[];
 };
 
 export default function Chat() {
-  const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
+  // A corrupted session value must not crash the whole chat page.
+  const userData = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("user") || "{}");
+    } catch {
+      return {};
+    }
+  })();
 
 const getFullDP = (dp: string) => mediaUrl(dp);
   const socketRef = useRef<Socket | null>(null);
@@ -562,6 +589,11 @@ const getFullDP = (dp: string) => mediaUrl(dp);
 
           isDeletedForEveryone: m.isDeletedForEveryone || false,
           deletedFor: m.deletedFor || [],
+
+          reactions: (m.reactions || []).map((reaction: any) => ({
+            userId: String(reaction.userId),
+            emoji: String(reaction.emoji || ""),
+          })),
         };
       });
 
@@ -678,15 +710,9 @@ const getFullDP = (dp: string) => mediaUrl(dp);
 
     socketRef.current = sharedSocket;
     const socket = sharedSocket;
-    socket.off("onlineUsers");
-    socket.off("receivePrivateMessage");
-    socket.off("messageSent");
-    socket.off("messageDelivered");
-    socket.off("messagesSeen");
-    socket.off("typing");
-    socket.off("stopTyping");
-    socket.off("messageDeleted");
-    socket.off("callLogged");
+    // Do NOT clear every listener here: AlertsHost shares this socket and its
+    // handlers would be removed too, so alerts would stop after opening chat.
+    // The cleanup below removes only the handlers this component adds.
 
     const handleOnlineUsers = (users: any[]) => {
       const unique = Array.from(
@@ -724,13 +750,9 @@ if (!isCurrentChat) {
 
     return updated;
   });
-  setNotifications((prev) => [
-  ...prev,
-  {
-    id: Date.now(),
-    text: `New message from ${data.senderName || "User"}`,
-  },
-]);
+  // pushToast removes the card after a few seconds; a raw entry would stay
+  // on screen forever.
+  pushToast(`New message from ${data.senderName || "User"}`);
 }
 
       if (isCurrentChat) {
@@ -748,6 +770,7 @@ if (!isCurrentChat) {
 
             replyToText: data.replyText || null,
             replyToSelf: data.replyToSelf || false,
+            reactions: [],
           },
         ]);
 
@@ -865,8 +888,29 @@ if (!isCurrentChat) {
       }
     };
 
+    const handleMessageReaction = (data: any) => {
+      const messageId = String(data?.messageId || "");
+      if (!messageId) return;
+
+      const list = Array.isArray(data?.reactions)
+        ? data.reactions
+            .filter((reaction: any) => reaction && reaction.emoji)
+            .map((reaction: any) => ({
+              userId: String(reaction.userId || ""),
+              emoji: String(reaction.emoji),
+            }))
+        : [];
+
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          String(m._id) === messageId ? { ...m, reactions: list } : m
+        )
+      );
+    };
+
     socket.on("onlineUsers", handleOnlineUsers);
     socket.on("receivePrivateMessage", handleReceiveMessage);
+    socket.on("messageReaction", handleMessageReaction);
 
     socket.on("messageSent", handleMessageSent);
     socket.on("messageDelivered", handleDelivered);
@@ -925,7 +969,7 @@ if (!isCurrentChat) {
         setChatMessages((prev) =>
           prev.map((m) =>
             String(m._id) === String(data.tempId)
-              ? { ...m, status: "failed" as MsgStatus }
+              ? { ...m, status: "failed" }
               : m
           )
         );
@@ -944,6 +988,7 @@ if (!isCurrentChat) {
       socket.off("typing", handleTypingEvent);
       socket.off("stopTyping", handleStopTypingEvent);
       socket.off("messageDeleted", handleMessageDeleted);
+      socket.off("messageReaction", handleMessageReaction);
       socket.off("messageBlocked", handleMessageBlocked);
       socket.off("callLogged", handleCallLogged);
     };
@@ -1180,7 +1225,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (!searchText.trim()) return;
 
     try {
-      const res = await api.get(`/api/auth/search/${searchText}`);
+      const res = await api.get(
+        `/api/auth/search/${encodeURIComponent(searchText.trim())}`
+      );
 
       setSearchResult({
         userId: res.data.user.userId,
@@ -1207,6 +1254,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       return res.data?.file?.url || null;
     } catch (err) {
       console.log("Upload failed:", err);
+      pushToast("Upload failed — check your connection and try again");
       return null;
     } finally {
       setUploading(false);
@@ -1525,6 +1573,18 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     );
   };
 
+  /** One reaction per user: the server swaps or removes the old one. */
+  const sendReaction = (msg: Msg, emoji: string) => {
+    const id = String(msg._id || "");
+
+    if (!id || id.startsWith("temp-")) {
+      pushToast("Wait for the message to send");
+      return;
+    }
+
+    socketRef.current?.emit("reactMessage", { messageId: id, emoji });
+  };
+
   const renderMessage = (m: Msg) => {
     if (m.text.startsWith(CALL_MARK)) {
       const { video, outcome } = parseCallText(m.text);
@@ -1697,6 +1757,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (m.status === "sending") return "Sending…";
     if (m.status === "sent") return "Sent";
     if (m.status === "delivered") return "Delivered";
+    if (m.status === "failed") return "Not sent";
     if (m.status === "seen") return "";
     return "";
   };
@@ -1945,7 +2006,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
               return (
                 <div
-                  key={chat.conversationId}
+                  key={chat.conversationId || chat.userId}
                   onClick={() =>
                     openChatByUser({
                       conversationId: chat.conversationId,
@@ -2214,6 +2275,42 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
                       {renderMessage(m)}
 
+                      {/* ✅ Reactions shown on every message type */}
+                      {!m.isDeletedForEveryone &&
+                        !!m.reactions?.length && (
+                          <div className="msg-reactions">
+                            {groupReactions(m.reactions).map(
+                              ([emoji, users]) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  className={`msg-reaction${
+                                    users.includes(String(userData.id))
+                                      ? " mine"
+                                      : ""
+                                  }`}
+                                  title={
+                                    users.includes(String(userData.id))
+                                      ? "Remove your reaction"
+                                      : "React"
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    sendReaction(m, emoji);
+                                  }}
+                                >
+                                  <span>{emoji}</span>
+                                  {users.length > 1 && (
+                                    <span className="msg-reaction-count">
+                                      {users.length}
+                                    </span>
+                                  )}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        )}
+
                       {/* ✅ Delete menu popup */}
                       {deleteMenuMsg?._id === m._id && (
                         <div
@@ -2231,6 +2328,25 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                             minWidth: 180,
                           }}
                         >
+                          <div className="msg-react-row">
+                            {REACTION_OPTIONS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                className="msg-react-btn"
+                                title={`React ${emoji}`}
+                                aria-label={`React ${emoji}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sendReaction(m, emoji);
+                                  setDeleteMenuMsg(null);
+                                }}
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -2584,6 +2700,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                 
                 borderRadius: 12,
                 padding: 16,
+                background: "var(--bg-card)",
+                border: "1px solid var(--border)",
+                color: "var(--text-main)",
                 boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
               }}
             >
@@ -2591,7 +2710,13 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                 Delete message?
               </h3>
 
-              <p style={{ margin: "10px 0 14px", fontSize: 13, color: "#444" }}>
+              <p
+                style={{
+                  margin: "10px 0 14px",
+                  fontSize: 13,
+                  color: "var(--text-muted)",
+                }}
+              >
                 Are you sure you want to delete this message?
               </p>
 
@@ -2646,7 +2771,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     padding: "10px 12px",
                     borderRadius: 10,
                     border: "1px solid var(--border)",
-                    background: "#f7f7f7",
+                    background: "var(--surface-2)",
+                    color: "var(--text-main)",
                     cursor: "pointer",
                     fontWeight: 600,
                   }}
