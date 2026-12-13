@@ -177,6 +177,12 @@ export default function Signup() {
             Already have an account? <Link to="/login">Log in</Link>
           </span>
         </div>
+
+        <div className="auth-links" style={{ fontSize: 12, opacity: 0.85 }}>
+          <Link to="/terms">Terms</Link>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/refund">Refunds</Link>
+        </div>
       </div>
     </div>
   );

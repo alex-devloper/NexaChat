@@ -40,6 +40,10 @@ Open `http://localhost:5173`, create an account and you are in.
 | `PUBLIC_BASE_URL` | public backend origin used to build media links |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | optional, enables browser push |
 | `STORAGE_DRIVER` | `local` (default) / `s3` / `cloudinary` |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | enables the Pro and Business plan checkout |
+| `RAZORPAY_WEBHOOK_SECRET` | required so `/api/billing/webhook` turns on a plan when the browser closes after payment |
+
+In the Razorpay dashboard add a webhook: URL `https://<your-render-url>/api/billing/webhook`, events `payment.captured` and `order.paid`, then copy its secret into `RAZORPAY_WEBHOOK_SECRET`.
 
 Generate push keys with:
 

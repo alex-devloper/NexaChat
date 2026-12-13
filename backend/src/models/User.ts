@@ -19,6 +19,8 @@ export interface IUser extends Document {
   accountType: "personal" | "business";
   plan: "free" | "pro" | "business";
   planExpiresAt?: Date | null;
+  // Last Razorpay payment applied, so a webhook retry cannot extend twice.
+  planPaymentId?: string;
   businessName: string;
   businessCategory: string;
   businessDescription: string;
@@ -74,6 +76,7 @@ const userSchema = new Schema<IUser>(
       default: "free",
     },
     planExpiresAt: { type: Date, default: null },
+    planPaymentId: { type: String, default: "" },
     businessName: { type: String, default: "" },
     businessCategory: { type: String, default: "" },
     businessDescription: { type: String, default: "" },

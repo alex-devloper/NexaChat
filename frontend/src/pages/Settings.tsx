@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
 import Icon from "../components/Icon";
@@ -619,6 +619,14 @@ export default function Settings() {
           )}
 
           {billingNote && <div className="settings-note">{billingNote}</div>}
+
+          <div
+            className="settings-row-desc"
+            style={{ marginTop: 12, fontSize: 12 }}
+          >
+            <Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link> ·{" "}
+            <Link to="/refund">Refund policy</Link>
+          </div>
         </section>
 
         {/* Privacy */}

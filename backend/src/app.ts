@@ -11,6 +11,7 @@ import uploadRoutes from "./routes/upload";
 import pushRoutes from "./routes/push";
 import callRoutes from "./routes/calls";
 import billingRoutes from "./routes/billing";
+import { razorpayWebhook } from "./routes/billingWebhook";
 import { apiLimiter } from "./middleware/rateLimit";
 
 const app = express();
@@ -41,6 +42,14 @@ app.use(
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   })
+);
+
+// Razorpay webhook needs the raw body for its signature check, so it is
+// registered before the JSON parser and before the rate limiter.
+app.post(
+  "/api/billing/webhook",
+  express.raw({ type: "*/*", limit: "1mb" }),
+  razorpayWebhook
 );
 
 app.use(express.json({ limit: "100kb" }));

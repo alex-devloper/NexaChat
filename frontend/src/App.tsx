@@ -11,6 +11,7 @@ import PublicProfile from "./pages/PublicProfile";
 import Settings from "./pages/Settings";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword"; // ✅ ADD
+import { Terms, Privacy, Refund } from "./pages/Legal";
 
 import Splash from "./components/Splash";
 import { SocketProvider } from "./lib/socketContext";
@@ -68,6 +69,11 @@ function App() {
 
         {/* ✅ only ONE user profile route */}
         <Route path="/user/:id" element={<PublicProfile />} />
+
+        {/* Legal pages, public so anyone can read them */}
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/refund" element={<Refund />} />
 
         <Route
           path="/chat"

@@ -129,6 +129,8 @@ router.post("/verify", requireAuth, async (req, res) => {
     user.accountType = "business";
     user.plan = plan;
     user.planExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    // Lets the webhook recognize a payment already applied here.
+    user.planPaymentId = razorpay_payment_id;
 
     await user.save();
 
