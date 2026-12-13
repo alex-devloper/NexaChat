@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 
 // Change this one line when the support mailbox changes.
-const SUPPORT_EMAIL = "nexachat.support@gmail.com";
+const SUPPORT_EMAIL = "nexachat.help@gmail.com";
 const UPDATED = "13 December 2026";
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
