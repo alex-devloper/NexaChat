@@ -78,6 +78,9 @@ export default function Settings() {
 
   const [planStatus, setPlanStatus] = useState<any>(null);
   const [billingBusy, setBillingBusy] = useState(false);
+  const [billingPlan, setBillingPlan] = useState<"pro" | "business" | null>(
+    null
+  );
   const [billingNote, setBillingNote] = useState("");
 
   const [pwd, setPwd] = useState({ current: "", next: "", confirm: "" });
@@ -210,6 +213,7 @@ export default function Settings() {
   const upgradePlan = async (plan: "pro" | "business") => {
     if (billingBusy) return;
     setBillingBusy(true);
+    setBillingPlan(plan);
     setBillingNote("");
 
     try {
@@ -217,6 +221,7 @@ export default function Settings() {
       if (!ok) {
         setBillingNote("Could not load the payment gateway");
         setBillingBusy(false);
+        setBillingPlan(null);
         return;
       }
 
@@ -248,10 +253,14 @@ export default function Settings() {
             setBillingNote("Payment verification failed");
           } finally {
             setBillingBusy(false);
+            setBillingPlan(null);
           }
         },
         modal: {
-          ondismiss: () => setBillingBusy(false),
+          ondismiss: () => {
+            setBillingBusy(false);
+            setBillingPlan(null);
+          },
         },
         theme: { color: "#0f9d58" },
       });
@@ -262,6 +271,7 @@ export default function Settings() {
           ?.message || "Could not start payment";
       setBillingNote(message);
       setBillingBusy(false);
+      setBillingPlan(null);
     }
   };
 
@@ -570,7 +580,7 @@ export default function Settings() {
                     disabled={billingBusy}
                     style={{ marginTop: 8, width: "100%" }}
                   >
-                    {billingBusy ? "Please wait…" : "Upgrade to Pro"}
+                    {billingPlan === "pro" ? "Please wait…" : "Upgrade to Pro"}
                   </button>
                 </div>
 
@@ -593,7 +603,9 @@ export default function Settings() {
                     disabled={billingBusy}
                     style={{ marginTop: 8, width: "100%" }}
                   >
-                    {billingBusy ? "Please wait…" : "Upgrade to Business"}
+                    {billingPlan === "business"
+                      ? "Please wait…"
+                      : "Upgrade to Business"}
                   </button>
                 </div>
               </div>
