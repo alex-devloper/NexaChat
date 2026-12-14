@@ -1,19 +1,24 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { api } from "../lib/api";
 
 export default function ForgotPassword() {
+  const navigate = useNavigate();
+
+  const [step, setStep] = useState<"request" | "reset">("request");
+
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+
   const [msg, setMsg] = useState("");
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
 
-  // Set only after a successful request, so we can show the "check your inbox" screen.
-  const [sentTo, setSentTo] = useState("");
-  const [resetUrl, setResetUrl] = useState("");
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
 
@@ -32,14 +37,12 @@ export default function ForgotPassword() {
         email: email.trim(),
       });
 
-      setMsg(res.data?.message || "");
-      // Only present while the project has no mail provider (dev mode).
-      setResetUrl(res.data?.resetUrl || "");
-      setSentTo(email.trim());
+      setMsg(res.data?.message || "If that email is registered, a reset code has been sent.");
+      setStep("reset");
     } catch (err: unknown) {
       const text =
         (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || "Could not send the link. Please try again.";
+          ?.message || "Could not send the code. Please try again.";
       setMsg(text);
       setIsError(true);
     } finally {
@@ -47,7 +50,51 @@ export default function ForgotPassword() {
     }
   };
 
-  const sent = !!sentTo;
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading) return;
+
+    if (otp.trim().length !== 6) {
+      setMsg("Enter the 6-digit code");
+      setIsError(true);
+      return;
+    }
+
+    if (password.length < 6) {
+      setMsg("Password must be at least 6 characters");
+      setIsError(true);
+      return;
+    }
+
+    if (password !== confirm) {
+      setMsg("Both passwords must match");
+      setIsError(true);
+      return;
+    }
+
+    setLoading(true);
+    setMsg("");
+    setIsError(false);
+
+    try {
+      await api.post("/api/auth/reset-password", {
+        email: email.trim(),
+        otp: otp.trim(),
+        newPassword: password,
+      });
+
+      setDone(true);
+      setMsg("Password updated. You can now sign in.");
+    } catch (err: unknown) {
+      const text =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Could not reset your password. Please try again.";
+      setMsg(text);
+      setIsError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="auth-page">
@@ -61,63 +108,29 @@ export default function ForgotPassword() {
           <span className="brand-name">NexaChat</span>
         </div>
 
-        {sent ? (
+        {done ? (
           <>
-            <div className="auth-icon">
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="5" width="18" height="14" rx="2.5" />
-                <path d="m3.5 7 8.5 6 8.5-6" />
-              </svg>
-            </div>
-
-            <h1 className="auth-title">Check your email</h1>
+            <h1 className="auth-title">Password updated</h1>
             <p className="auth-sub">
-              We sent a password reset link to <strong>{sentTo}</strong>. The
-              link expires in 15 minutes.
+              Your new password is ready. Sign in to get back to your chats.
             </p>
 
-            {resetUrl && (
-              <a className="auth-submit auth-submit-link" href={resetUrl}>
-                Open reset link
-              </a>
-            )}
-
-            <div className="auth-links">
-              <button
-                type="button"
-                className="auth-link-btn"
-                onClick={() => {
-                  setSentTo("");
-                  setResetUrl("");
-                  setMsg("");
-                }}
-              >
-                Use a different email
-              </button>
-
-              <span>
-                Remembered it? <Link to="/login">Sign in</Link>
-              </span>
-            </div>
+            <button
+              type="button"
+              className="auth-submit"
+              onClick={() => navigate("/login")}
+            >
+              Continue to login
+            </button>
           </>
-        ) : (
+        ) : step === "request" ? (
           <>
             <h1 className="auth-title">Trouble logging in?</h1>
             <p className="auth-sub">
-              Enter your email and we&apos;ll send you a link to get back into
-              your account.
+              Enter your email and we&apos;ll send you a 6-digit reset code.
             </p>
 
-            <form className="auth-form" onSubmit={handleSubmit}>
+            <form className="auth-form" onSubmit={handleRequest}>
               <label className="auth-label" htmlFor="forgot-email">
                 Email address
               </label>
@@ -136,23 +149,93 @@ export default function ForgotPassword() {
                 className="auth-submit"
                 disabled={loading || !email.trim()}
               >
-                {loading ? "Sending link…" : "Send login link"}
+                {loading ? "Sending code…" : "Send reset code"}
               </button>
             </form>
 
             {msg && (
-              <div className={isError ? "auth-error" : "auth-success"}>
-                {msg}
-              </div>
+              <div className={isError ? "auth-error" : "auth-success"}>{msg}</div>
+            )}
+          </>
+        ) : (
+          <>
+            <h1 className="auth-title">Enter reset code</h1>
+            <p className="auth-sub">
+              We sent a 6-digit code to <strong>{email}</strong>. It expires in
+              10 minutes.
+            </p>
+
+            <form className="auth-form" onSubmit={handleReset}>
+              <label className="auth-label" htmlFor="reset-otp">
+                Reset code
+              </label>
+              <input
+                id="reset-otp"
+                className="auth-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="123456"
+                value={otp}
+                onChange={(e) =>
+                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                }
+              />
+
+              <label className="auth-label" htmlFor="reset-pass">
+                New password
+              </label>
+              <input
+                id="reset-pass"
+                className="auth-input"
+                type="password"
+                placeholder="At least 6 characters"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+
+              <label className="auth-label" htmlFor="reset-confirm">
+                Confirm password
+              </label>
+              <input
+                id="reset-confirm"
+                className="auth-input"
+                type="password"
+                placeholder="Repeat password"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+
+              <button
+                type="submit"
+                className="auth-submit"
+                disabled={loading || !otp || !password || !confirm}
+              >
+                {loading ? "Updating…" : "Reset password"}
+              </button>
+            </form>
+
+            {msg && (
+              <div className={isError ? "auth-error" : "auth-success"}>{msg}</div>
             )}
 
             <div className="auth-links">
-              <span>
-                New here?{" "}
-                <Link to="/signup" className="auth-link-btn">
-                  Create an account
-                </Link>
-              </span>
+              <button
+                type="button"
+                className="auth-link-btn"
+                onClick={() => {
+                  setStep("request");
+                  setOtp("");
+                  setPassword("");
+                  setConfirm("");
+                  setMsg("");
+                  setIsError(false);
+                }}
+              >
+                Use a different email
+              </button>
             </div>
           </>
         )}

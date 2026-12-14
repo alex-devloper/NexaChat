@@ -15,6 +15,7 @@ import {
 const router = Router();
 
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const RESET_OTP_TTL_MS = 10 * 60 * 1000;
 
 function hashToken(token: string) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -266,6 +267,12 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
 
     user.resetTokenHash = hashToken(rawToken);
     user.resetTokenExpiry = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+
+    // OTP for password reset: 6 digits, hashed, short-lived.
+    const otp = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
+    user.resetOtpHash = hashToken(otp);
+    user.resetOtpExpiry = new Date(Date.now() + RESET_OTP_TTL_MS);
+
     await user.save();
 
     const resetBaseUrl = resolveSiteUrl(
@@ -293,7 +300,7 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
             from: process.env.MAIL_FROM || "NexaChat <onboarding@resend.dev>",
             to: [email],
             subject: "Reset your NexaChat password",
-            html: `<p>Click the link below to reset your password. It expires in 15 minutes.</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+            html: `<p>Your password reset code is:</p><p style="font-size:24px;font-weight:700;letter-spacing:4px">${otp}</p><p>This code expires in 10 minutes.</p><p>If you did not request this, ignore this email.</p>`,
           }),
         });
 
@@ -309,7 +316,7 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
         console.error("forgot-password email error:", mailErr);
       }
     } else if (!isProduction) {
-      console.log(`🔐 Password reset link (dev only): ${resetUrl}`);
+      console.log(`🔐 Password reset OTP (dev only): ${otp}`);
     } else {
       console.warn(
         "No mail provider is configured: a password reset link was generated but not delivered."
@@ -321,6 +328,7 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     if (expose) {
       payload.resetToken = rawToken;
       payload.resetUrl = resetUrl;
+      payload.resetOtp = otp;
     }
 
     return res.json(payload);
@@ -334,13 +342,15 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
 router.post("/reset-password", authLimiter, async (req, res) => {
   try {
     const token = cleanString(req.body?.token, 200);
+    const email = cleanString(req.body?.email, LIMITS.email).toLowerCase();
+    const otp = cleanString(req.body?.otp, 10);
     const newPassword =
       typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
 
-    if (!token || !newPassword) {
+    if (!newPassword) {
       return res
         .status(400)
-        .json({ message: "Token and new password are required" });
+        .json({ message: "New password is required" });
     }
 
     if (!isValidPassword(newPassword)) {
@@ -349,18 +359,41 @@ router.post("/reset-password", authLimiter, async (req, res) => {
         .json({ message: "Password must be 6-128 characters" });
     }
 
-    const user = await User.findOne({
-      resetTokenHash: hashToken(token),
-      resetTokenExpiry: { $gt: new Date() },
-    });
+    if (!token && (!email || !otp)) {
+      return res
+        .status(400)
+        .json({ message: "Reset code and email are required" });
+    }
+
+    let user = null;
+
+    if (token) {
+      user = await User.findOne({
+        resetTokenHash: hashToken(token),
+        resetTokenExpiry: { $gt: new Date() },
+      });
+    } else {
+      const found = await User.findOne({ email });
+      if (
+        found &&
+        found.resetOtpHash &&
+        found.resetOtpExpiry &&
+        new Date(found.resetOtpExpiry).getTime() > Date.now() &&
+        found.resetOtpHash === hashToken(otp)
+      ) {
+        user = found;
+      }
+    }
 
     if (!user) {
-      return res.status(400).json({ message: "Invalid or expired reset link" });
+      return res.status(400).json({ message: "Invalid or expired reset code" });
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
     user.resetTokenHash = null;
     user.resetTokenExpiry = null;
+    user.resetOtpHash = null;
+    user.resetOtpExpiry = null;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 

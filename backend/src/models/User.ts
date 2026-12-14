@@ -14,6 +14,9 @@ export interface IUser extends Document {
   blocked: Types.ObjectId[];
   resetTokenHash?: string | null;
   resetTokenExpiry?: Date | null;
+  // OTP-based password reset (6-digit code, hashed).
+  resetOtpHash?: string | null;
+  resetOtpExpiry?: Date | null;
   tokenVersion: number;
   // Business model: personal accounts are free; business accounts are billed.
   accountType: "personal" | "business";
@@ -64,6 +67,8 @@ const userSchema = new Schema<IUser>(
     },
     resetTokenHash: { type: String, default: null },
     resetTokenExpiry: { type: Date, default: null },
+    resetOtpHash: { type: String, default: null },
+    resetOtpExpiry: { type: Date, default: null },
     // Bumped on password change/reset so old JWTs stop working.
     tokenVersion: { type: Number, default: 0 },
     // Business model: personal accounts are free; business accounts are billed.
