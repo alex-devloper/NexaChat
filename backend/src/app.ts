@@ -30,6 +30,15 @@ const allowedOrigins = (process.env.CORS_ORIGIN || "")
   .map((origin) => origin.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""))
   .filter(Boolean);
 
+// Never reflect an arbitrary origin with credentials in production. In dev,
+// fall back to the Vite dev server so a missing env var does not break local work.
+if (
+  allowedOrigins.length === 0 &&
+  (process.env.NODE_ENV || "development") !== "production"
+) {
+  allowedOrigins.push("http://localhost:5173");
+}
+
 app.use(
   helmet({
     // Media is served from this origin but displayed by the Vite/Web origin.

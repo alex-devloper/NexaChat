@@ -28,6 +28,8 @@ export interface IUser extends Document {
   businessWebsite: string;
   businessHours: string;
   businessVerified: boolean;
+  // Prevents granting the 7-day trial more than once per account.
+  businessTrialUsed: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -84,6 +86,7 @@ const userSchema = new Schema<IUser>(
     businessWebsite: { type: String, default: "" },
     businessHours: { type: String, default: "" },
     businessVerified: { type: Boolean, default: false },
+    businessTrialUsed: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

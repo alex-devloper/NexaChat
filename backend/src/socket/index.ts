@@ -207,11 +207,19 @@ async function findOrCreateConversation(a: string, b: string) {
 export function initSocket(server: HttpServer) {
   const io = new Server(server, {
     cors: {
-      origin: process.env.CORS_ORIGIN
-        ? process.env.CORS_ORIGIN.split(",")
-            .map((o) => o.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""))
-            .filter(Boolean)
-        : true,
+      origin: (() => {
+        const origins = (process.env.CORS_ORIGIN || "")
+          .split(",")
+          .map((o) => o.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""))
+          .filter(Boolean);
+        if (
+          origins.length === 0 &&
+          (process.env.NODE_ENV || "development") !== "production"
+        ) {
+          origins.push("http://localhost:5173");
+        }
+        return origins.length ? origins : false;
+      })(),
       credentials: true,
     },
   });

@@ -113,13 +113,46 @@ router.post("/verify", requireAuth, async (req, res) => {
       return res.status(400).json({ message: "Invalid payment details" });
     }
 
+    const keyId = process.env.RAZORPAY_KEY_ID as string;
     const keySecret = process.env.RAZORPAY_KEY_SECRET as string;
+    const amount = PLAN_PRICES_PAISE[plan];
     const expected = crypto
       .createHmac("sha256", keySecret)
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest("hex");
 
     if (expected !== razorpay_signature) {
+      return res.status(400).json({ message: "Payment verification failed" });
+    }
+
+    // The plan and amount must come from the order this server created, not
+    // from the browser. Otherwise a paid "pro" order could be claimed as
+    // "business".
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const orderRes = await fetch(
+      `https://api.razorpay.com/v1/orders/${encodeURIComponent(
+        razorpay_order_id
+      )}`,
+      { headers: { Authorization: `Basic ${auth}` } }
+    );
+
+    if (!orderRes.ok) {
+      console.error("razorpay verify order fetch failed:", orderRes.status);
+      return res.status(502).json({ message: "Could not verify payment" });
+    }
+
+    const order = (await orderRes.json()) as {
+      amount?: number;
+      currency?: string;
+      notes?: { userId?: string; plan?: string };
+    };
+
+    if (
+      order.amount !== amount ||
+      order.currency !== "INR" ||
+      order.notes?.userId !== req.userId ||
+      order.notes?.plan !== plan
+    ) {
       return res.status(400).json({ message: "Payment verification failed" });
     }
 

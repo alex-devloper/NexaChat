@@ -86,7 +86,13 @@ function Toggle({
 
 export default function Settings() {
   const navigate = useNavigate();
-  const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
+  const userData = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("user") || "{}");
+    } catch {
+      return {};
+    }
+  })();
   const [settings, updateSettings] = useSettings();
 
   const [showLastSeen, setShowLastSeen] = useState(true);

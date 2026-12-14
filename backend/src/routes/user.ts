@@ -136,7 +136,7 @@ router.put("/update/:id", requireAuth, async (req, res) => {
       // Switching to business grants a short trial if there is no active plan.
       if (req.body.accountType === "business") {
         const existing = await User.findById(req.params.id).select(
-          "plan planExpiresAt"
+          "plan planExpiresAt businessTrialUsed"
         );
         const hasActivePaid =
           existing?.plan &&
@@ -147,11 +147,16 @@ router.put("/update/:id", requireAuth, async (req, res) => {
           existing?.plan === "free" &&
           existing?.planExpiresAt &&
           new Date(existing.planExpiresAt).getTime() > Date.now();
-        if (!hasActivePaid && !hasActiveTrial) {
+        if (
+          !hasActivePaid &&
+          !hasActiveTrial &&
+          !existing?.businessTrialUsed
+        ) {
           updates.plan = "free";
           updates.planExpiresAt = new Date(
             Date.now() + 7 * 24 * 60 * 60 * 1000
           );
+          updates.businessTrialUsed = true;
         }
       }
 
