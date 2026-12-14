@@ -37,9 +37,16 @@ export default function Login() {
 
       navigate("/chat");
     } catch (err: unknown) {
-      const text =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || "Login failed. Please try again.";
+      const axiosError = err as {
+        response?: { data?: { message?: string } };
+      };
+
+      // No response means the request never reached the server (it is off or
+      // still starting), which is not the same as a wrong password.
+      const text = axiosError.response
+        ? axiosError.response.data?.message || "Login failed. Please try again."
+        : "Cannot reach the server. Check your internet and try again in a minute.";
+
       setMessage(text);
       setIsError(true);
     } finally {

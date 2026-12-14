@@ -10,9 +10,9 @@ const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
 
 /**
- * A rotating home IP makes MongoDB Atlas refuse connections. Previously that
- * killed the whole API (and with it every call), so the server now retries
- * forever and starts listening as soon as the database is reachable.
+ * A rotating home IP makes MongoDB Atlas refuse connections, and a wrong
+ * password fails the same way. Keep retrying so the API recovers by itself
+ * once the database is reachable again.
  */
 async function waitForDatabase(): Promise<void> {
   let attempt = 0;
@@ -39,20 +39,22 @@ async function waitForDatabase(): Promise<void> {
 }
 
 async function start() {
-  await waitForDatabase();
-
   const server = http.createServer(app);
   initSocket(server);
 
-  server.listen(PORT, () => {
-    console.log(`🚀 NexaChat API + Socket.IO on http://localhost:${PORT}`);
+  // Listen first, connect second. A wrong database password used to keep the
+  // port closed, so every request hung and the app only said "login failed".
+  await new Promise<void>((resolve) => server.listen(PORT, resolve));
 
-    if ((process.env.STORAGE_DRIVER || "local").toLowerCase() === "local") {
-      console.log(
-        "ℹ️  Media is stored on this machine (backend/uploads). For hosting use STORAGE_DRIVER=s3 or cloudinary so files survive restarts."
-      );
-    }
-  });
+  waitForDatabase().then(() => console.log("✅ MongoDB connected"));
+
+  console.log(`🚀 NexaChat API + Socket.IO on http://localhost:${PORT}`);
+
+  if ((process.env.STORAGE_DRIVER || "local").toLowerCase() === "local") {
+    console.log(
+      "ℹ️  Media is stored on this machine (backend/uploads). For hosting use STORAGE_DRIVER=s3 or cloudinary so files survive restarts."
+    );
+  }
 
   // The driver reconnects on its own; we only log so problems are visible.
   mongoose.connection.on("disconnected", () => {

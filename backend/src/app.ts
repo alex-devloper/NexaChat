@@ -1,4 +1,5 @@
 import express, { NextFunction, Request, Response } from "express";
+import mongoose from "mongoose";
 import cors from "cors";
 import helmet from "helmet";
 import path from "path";
@@ -71,7 +72,9 @@ app.use(
 );
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+  // "db" tells support whether a login failure is the database or the app.
+  const db = mongoose.connection.readyState === 1 ? "up" : "down";
+  res.json({ ok: true, db });
 });
 
 app.use("/api", apiLimiter);
