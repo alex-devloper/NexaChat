@@ -6,10 +6,11 @@ import { api } from "../lib/api";
 export default function ForgotPassword() {
   const navigate = useNavigate();
 
-  const [step, setStep] = useState<"request" | "reset">("request");
+  const [step, setStep] = useState<"request" | "verify" | "reset">("request");
 
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
 
@@ -38,7 +39,7 @@ export default function ForgotPassword() {
       });
 
       setMsg(res.data?.message || "If that email is registered, a reset code has been sent.");
-      setStep("reset");
+      setStep("verify");
     } catch (err: unknown) {
       const text =
         (err as { response?: { data?: { message?: string } } })?.response?.data
@@ -50,7 +51,7 @@ export default function ForgotPassword() {
     }
   };
 
-  const handleReset = async (e: React.FormEvent) => {
+  const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
 
@@ -59,6 +60,34 @@ export default function ForgotPassword() {
       setIsError(true);
       return;
     }
+
+    setLoading(true);
+    setMsg("");
+    setIsError(false);
+
+    try {
+      const res = await api.post("/api/auth/verify-reset-otp", {
+        email: email.trim(),
+        otp: otp.trim(),
+      });
+
+      setResetToken(res.data?.resetToken || "");
+      setMsg("Code verified. Now set a new password.");
+      setStep("reset");
+    } catch (err: unknown) {
+      const text =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Could not verify the code. Please try again.";
+      setMsg(text);
+      setIsError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading) return;
 
     if (password.length < 6) {
       setMsg("Password must be at least 6 characters");
@@ -78,8 +107,7 @@ export default function ForgotPassword() {
 
     try {
       await api.post("/api/auth/reset-password", {
-        email: email.trim(),
-        otp: otp.trim(),
+        token: resetToken,
         newPassword: password,
       });
 
@@ -157,7 +185,7 @@ export default function ForgotPassword() {
               <div className={isError ? "auth-error" : "auth-success"}>{msg}</div>
             )}
           </>
-        ) : (
+        ) : step === "verify" ? (
           <>
             <h1 className="auth-title">Enter reset code</h1>
             <p className="auth-sub">
@@ -165,7 +193,7 @@ export default function ForgotPassword() {
               10 minutes.
             </p>
 
-            <form className="auth-form" onSubmit={handleReset}>
+            <form className="auth-form" onSubmit={handleVerify}>
               <label className="auth-label" htmlFor="reset-otp">
                 Reset code
               </label>
@@ -182,6 +210,42 @@ export default function ForgotPassword() {
                 }
               />
 
+              <button
+                type="submit"
+                className="auth-submit"
+                disabled={loading || otp.length !== 6}
+              >
+                {loading ? "Verifying…" : "Verify code"}
+              </button>
+            </form>
+
+            {msg && (
+              <div className={isError ? "auth-error" : "auth-success"}>{msg}</div>
+            )}
+
+            <div className="auth-links">
+              <button
+                type="button"
+                className="auth-link-btn"
+                onClick={() => {
+                  setStep("request");
+                  setOtp("");
+                  setMsg("");
+                  setIsError(false);
+                }}
+              >
+                Use a different email
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h1 className="auth-title">Set new password</h1>
+            <p className="auth-sub">
+              Code verified. Choose a new password for your account.
+            </p>
+
+            <form className="auth-form" onSubmit={handleReset}>
               <label className="auth-label" htmlFor="reset-pass">
                 New password
               </label>
@@ -211,7 +275,7 @@ export default function ForgotPassword() {
               <button
                 type="submit"
                 className="auth-submit"
-                disabled={loading || !otp || !password || !confirm}
+                disabled={loading || !password || !confirm}
               >
                 {loading ? "Updating…" : "Reset password"}
               </button>
@@ -220,23 +284,6 @@ export default function ForgotPassword() {
             {msg && (
               <div className={isError ? "auth-error" : "auth-success"}>{msg}</div>
             )}
-
-            <div className="auth-links">
-              <button
-                type="button"
-                className="auth-link-btn"
-                onClick={() => {
-                  setStep("request");
-                  setOtp("");
-                  setPassword("");
-                  setConfirm("");
-                  setMsg("");
-                  setIsError(false);
-                }}
-              >
-                Use a different email
-              </button>
-            </div>
           </>
         )}
       </div>

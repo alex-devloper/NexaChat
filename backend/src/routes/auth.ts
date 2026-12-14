@@ -338,6 +338,44 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
   }
 });
 
+/** POST /api/auth/verify-reset-otp — check the OTP and issue a short-lived reset token. */
+router.post("/verify-reset-otp", authLimiter, async (req, res) => {
+  try {
+    const email = cleanString(req.body?.email, LIMITS.email).toLowerCase();
+    const otp = cleanString(req.body?.otp, 10);
+
+    if (!email || !otp) {
+      return res
+        .status(400)
+        .json({ message: "Email and reset code are required" });
+    }
+
+    const user = await User.findOne({ email });
+    if (
+      !user ||
+      !user.resetOtpHash ||
+      !user.resetOtpExpiry ||
+      new Date(user.resetOtpExpiry).getTime() <= Date.now() ||
+      user.resetOtpHash !== hashToken(otp)
+    ) {
+      return res.status(400).json({ message: "Invalid or expired reset code" });
+    }
+
+    // OTP is consumed; a short-lived token lets the user set a new password.
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    user.resetTokenHash = hashToken(rawToken);
+    user.resetTokenExpiry = new Date(Date.now() + 5 * 60 * 1000);
+    user.resetOtpHash = null;
+    user.resetOtpExpiry = null;
+    await user.save();
+
+    return res.json({ resetToken: rawToken });
+  } catch (err) {
+    console.error("verify-reset-otp error:", err);
+    return res.status(500).json({ message: "Could not verify code" });
+  }
+});
+
 /** POST /api/auth/reset-password */
 router.post("/reset-password", authLimiter, async (req, res) => {
   try {
