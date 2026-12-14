@@ -243,9 +243,14 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     user.resetTokenExpiry = new Date(Date.now() + RESET_TOKEN_TTL_MS);
     await user.save();
 
-    const resetUrl = `${
-      process.env.APP_URL || "http://localhost:5173"
-    }/reset-password?token=${rawToken}`;
+    // A missing APP_URL used to put localhost:5173 in the email, so the link
+    // never worked on the live site. Fall back to the site that asked.
+    const origin = cleanString(req.headers.origin, 200).replace(/\/+$/, "");
+    const appUrl =
+      process.env.APP_URL?.replace(/\/+$/, "") ||
+      (origin.startsWith("http") ? origin : "http://localhost:5173");
+
+    const resetUrl = `${appUrl}/reset-password?token=${rawToken}`;
 
     const isProduction = process.env.NODE_ENV === "production";
 
@@ -255,7 +260,7 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     const resendKey = process.env.RESEND_API_KEY;
     if (resendKey) {
       try {
-        await fetch("https://api.resend.com/emails", {
+        const mailRes = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${resendKey}`,
@@ -268,6 +273,15 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
             html: `<p>Click the link below to reset your password. It expires in 15 minutes.</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
           }),
         });
+
+        // fetch does not throw on 401/403/422, so a rejected send looked fine.
+        if (!mailRes.ok) {
+          console.error(
+            "forgot-password email rejected:",
+            mailRes.status,
+            (await mailRes.text()).slice(0, 300)
+          );
+        }
       } catch (mailErr) {
         console.error("forgot-password email error:", mailErr);
       }
