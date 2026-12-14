@@ -31,3 +31,7 @@ Thumbs.db
 .vscode/
 .idea/
 render-env.txt
+
+# local secret scratch files
+new-keys.txt
+render-env.txt.bak
