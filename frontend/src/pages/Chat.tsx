@@ -373,6 +373,13 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedUserRef = useRef<SelectedUser | null>(null);
 
+  // Socket handlers need the current unread counts but must not re-subscribe
+  // on every list change, so they read the list from this mirror.
+  const chatListRef = useRef<ChatItem[]>([]);
+  useEffect(() => {
+    chatListRef.current = chatList;
+  }, [chatList]);
+
   // Older-page loading (long chats) and typing throttle.
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -884,27 +891,25 @@ const getFullDP = (dp: string) => mediaUrl(dp);
       });
 
 if (!isCurrentChat) {
-  setChatList((prev) => {
-    const updated = prev.map((chat) => {
-      if (chat.userId === senderId) {
-        const newCount = (chat.unreadCount || 0) + 1;
+        // Count first, then write storage. Doing it inside the setChatList
+        // updater saved the same count twice when React ran it twice.
+        const known = chatListRef.current.find((c) => c.userId === senderId);
+        const newCount = (known?.unreadCount || 0) + 1;
 
-        // 💾 save in localStorage
         const saved = JSON.parse(localStorage.getItem(UNREAD_KEY) || "{}");
         saved[senderId] = newCount;
         localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
-        return { ...chat, unreadCount: newCount };
-      }
-      return chat;
-    });
+        setChatList((prev) =>
+          prev.map((chat) =>
+            chat.userId === senderId ? { ...chat, unreadCount: newCount } : chat
+          )
+        );
 
-    return updated;
-  });
-  // pushToast removes the card after a few seconds; a raw entry would stay
-  // on screen forever.
-  pushToast(`New message from ${data.senderName || "User"}`);
-}
+        // pushToast removes the card after a few seconds; a raw entry would stay
+        // on screen forever.
+        pushToast(`New message from ${data.senderName || "User"}`);
+      }
 
       if (isCurrentChat) {
         setChatMessages((prev) => [
@@ -1144,6 +1149,9 @@ if (!isCurrentChat) {
       socket.off("callLogged", handleCallLogged);
     };
 
+    // Re-subscribing when these callbacks change would drop listeners that
+    // arrive between renders, so the first set is kept on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userData?.id, sharedSocket]);
 
   const selectedIsOnline =

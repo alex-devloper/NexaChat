@@ -20,4 +20,12 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Chat.tsx still reads socket payloads through `any`. Typing every event
+    // there is a refactor of its own, so keep lint useful until then.
+    files: ['src/pages/Chat.tsx'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
 ])

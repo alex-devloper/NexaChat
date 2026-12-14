@@ -1,3 +1,5 @@
+/* eslint-disable react-refresh/only-export-components -- the provider and its
+   hook belong together, and splitting them would only serve fast refresh. */
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import io, { Socket } from "socket.io-client";
@@ -44,6 +46,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!token) {
+      // Logged out: drop the connection so the tab stops showing as online.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSocket(null);
       return;
     }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 
 import Icon, { type IconName } from "../Icon";
 
@@ -33,22 +33,20 @@ type Props = {
 
 /** Clean attachment preview above the composer (no raw file names for media). */
 export default function SelectedFileChip({ file, as, onRemove }: Props) {
-  const [previewUrl, setPreviewUrl] = useState("");
   const isDocument = as === "document";
   const isImage = file.type.startsWith("image/");
   const showThumb = isImage && !isDocument;
 
+  const previewUrl = useMemo(
+    () => (showThumb ? URL.createObjectURL(file) : ""),
+    [file, showThumb]
+  );
+
+  // Free the blob url when the chip closes or the file changes.
   useEffect(() => {
-    if (!showThumb) {
-      setPreviewUrl("");
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-
-    return () => URL.revokeObjectURL(url);
-  }, [file, showThumb]);
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   return (
     <div className="file-chip">

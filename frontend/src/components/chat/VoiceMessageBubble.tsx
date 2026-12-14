@@ -18,10 +18,21 @@ export default function VoiceMessageBubble({ url }: Props) {
   const audioUrl = mediaUrl(parts[0]);
   const msgDur = parts[1] ? parseInt(parts[1]) : 0;
 
-  const bars = useMemo(
-    () => Array.from({ length: 24 }).map(() => Math.floor(Math.random() * 20) + 6),
-    []
-  );
+  // Bars come from the file url, so the same voice note always looks the same
+  // and nothing random runs while React renders.
+  const bars = useMemo(() => {
+    let seed = 7;
+    for (let i = 0; i < url.length; i++) {
+      seed = (seed * 31 + url.charCodeAt(i)) % 100000;
+    }
+
+    const heights: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      heights.push(6 + (seed % 20));
+    }
+    return heights;
+  }, [url]);
 
   const format = (sec: number) => {
     if (!isFinite(sec) || isNaN(sec)) return "0:00";

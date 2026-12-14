@@ -73,7 +73,6 @@ export default function PhotoViewer() {
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKey);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photo]);
 
   const applyZoom = (next: number) => {

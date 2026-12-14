@@ -4,8 +4,28 @@ import Navbar from "../components/Navbar";
 import AvatarEditor from "../components/profile/AvatarEditor";
 import Icon from "../components/Icon";
 
+/** Cached user object from sessionStorage plus the fresh copy from the API. */
+type SessionUser = {
+  id?: string;
+  name?: string;
+  username?: string;
+  email?: string;
+  about?: string;
+  profilePic?: string;
+  businessName?: string;
+  businessCategory?: string;
+  businessDescription?: string;
+  businessAddress?: string;
+  businessWebsite?: string;
+  businessHours?: string;
+  accountType?: string;
+  isBusiness?: boolean;
+  businessActive?: boolean;
+  businessVerified?: boolean;
+};
+
 export default function Profile() {
-  const [userData, setUserData] = useState(() => {
+  const [userData, setUserData] = useState<SessionUser>(() => {
     try {
       return JSON.parse(sessionStorage.getItem("user") || "{}");
     } catch {
@@ -66,7 +86,7 @@ export default function Profile() {
         .then((res) => {
           const fresh = res.data?.user;
           if (fresh) {
-            setUserData((prev: any) => ({ ...prev, ...fresh }));
+            setUserData((prev) => ({ ...prev, ...fresh }));
             sessionStorage.setItem(
               "user",
               JSON.stringify({ ...userData, ...fresh })

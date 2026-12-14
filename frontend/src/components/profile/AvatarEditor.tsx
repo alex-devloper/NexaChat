@@ -44,7 +44,6 @@ export default function AvatarEditor({ src, busy, onCancel, onSave }: Props) {
       x: clamp(prev.x, maxX),
       y: clamp(prev.y, maxY),
     }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maxX, maxY]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

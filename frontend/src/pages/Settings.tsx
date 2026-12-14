@@ -10,6 +10,41 @@ import { resetSettings, useSettings } from "../lib/settings";
 import { clearSession } from "../lib/session";
 import type { Wallpaper } from "../lib/settings";
 
+/** Shape of GET /api/billing/status. */
+type PlanStatus = {
+  accountType?: string;
+  plan?: string;
+  planExpiresAt?: string | null;
+  active?: boolean;
+  configured?: boolean;
+  prices?: Record<string, number>;
+};
+
+/** Only the parts of the Razorpay checkout script this page uses. */
+type RazorpayOptions = {
+  key: string;
+  amount: number;
+  currency: string;
+  order_id: string;
+  name: string;
+  description: string;
+  handler: (response: RazorpayPayment) => void;
+  modal?: { ondismiss?: () => void };
+  theme?: { color: string };
+};
+
+type RazorpayPayment = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+
+type RazorpayCheckout = new (options: RazorpayOptions) => { open: () => void };
+
+function razorpayCheckout(): RazorpayCheckout | undefined {
+  return (window as unknown as { Razorpay?: RazorpayCheckout }).Razorpay;
+}
+
 const WALLPAPERS: { id: Wallpaper; label: string; color: string }[] = [
   { id: "default", label: "Default", color: "#ffffff" },
   { id: "mint", label: "Mint", color: "#e7f6ee" },
@@ -76,7 +111,7 @@ export default function Settings() {
   const [businessBusy, setBusinessBusy] = useState(false);
   const [businessNote, setBusinessNote] = useState("");
 
-  const [planStatus, setPlanStatus] = useState<any>(null);
+  const [planStatus, setPlanStatus] = useState<PlanStatus | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingPlan, setBillingPlan] = useState<"pro" | "business" | null>(
     null
@@ -202,7 +237,7 @@ export default function Settings() {
 
   const loadRazorpayScript = () =>
     new Promise<boolean>((resolve) => {
-      if ((window as any).Razorpay) return resolve(true);
+      if (razorpayCheckout()) return resolve(true);
       const s = document.createElement("script");
       s.src = "https://checkout.razorpay.com/v1/checkout.js";
       s.onload = () => resolve(true);
@@ -228,14 +263,22 @@ export default function Settings() {
       const orderRes = await api.post("/api/billing/create-order", { plan });
       const { keyId, orderId, amount, currency } = orderRes.data;
 
-      const rzp = new (window as any).Razorpay({
+      const Razorpay = razorpayCheckout();
+      if (!Razorpay) {
+        setBillingNote("Could not load the payment gateway");
+        setBillingBusy(false);
+        setBillingPlan(null);
+        return;
+      }
+
+      const rzp = new Razorpay({
         key: keyId,
         amount,
         currency,
         name: "NexaChat",
         description: `${plan} plan`,
         order_id: orderId,
-        handler: async (response: any) => {
+        handler: async (response: RazorpayPayment) => {
           try {
             const verifyRes = await api.post("/api/billing/verify", {
               razorpay_order_id: response.razorpay_order_id,

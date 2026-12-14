@@ -10,6 +10,24 @@ import { getSettings } from "../lib/settings";
 import { getChatPrefs } from "../lib/chatPrefs";
 import { mediaUrl } from "../lib/api";
 
+/** Payload of "receivePrivateMessage". */
+type PrivateMessageEvent = {
+  sender?: string;
+  senderName?: string;
+  message?: string;
+  senderProfilePic?: string;
+};
+
+/** Payload of "incomingCall". */
+type IncomingCallEvent = {
+  fromUserId?: string;
+  fromName?: string;
+  fromProfilePic?: string;
+  callId?: string;
+  callType?: CallMode;
+  offer?: RTCSessionDescriptionInit;
+};
+
 function fullPic(url?: string) {
   return mediaUrl(url);
 }
@@ -216,7 +234,7 @@ export default function AlertsHost() {
   useEffect(() => {
     if (!socket) return;
 
-    const onMessage = (data: any) => {
+    const onMessage = (data: PrivateMessageEvent) => {
       const senderId = String(data?.sender ?? "");
       const senderName = String(data?.senderName || "New message");
       const raw = String(data?.message || "");
@@ -266,16 +284,17 @@ export default function AlertsHost() {
     return () => {
       socket.off("receivePrivateMessage", onMessage);
     };
-  }, [socket, pushToast]);
+  }, [socket, pushToast, navigate]);
 
   // ---- Incoming call ----
   useEffect(() => {
     if (!socket) return;
 
-    const onIncoming = (data: any) => {
+    const onIncoming = (data: IncomingCallEvent) => {
       const from = String(data?.fromUserId || "");
       const callId = String(data?.callId || "");
-      if (!from || !callId || !data?.offer) return;
+      const offer = data?.offer;
+      if (!from || !callId || !offer) return;
 
       const callType: CallMode = data.callType === "video" ? "video" : "audio";
 
@@ -288,7 +307,7 @@ export default function AlertsHost() {
               fromName: data.fromName || "User",
               fromProfilePic: data.fromProfilePic || "",
               callType,
-              offer: data.offer,
+              offer,
             }
       );
 
@@ -301,7 +320,7 @@ export default function AlertsHost() {
       );
     };
 
-    const clearIfSame = (data: any) => {
+    const clearIfSame = (data: { callId?: string }) => {
       const endedId = String(data?.callId || "");
       if (!endedId) return;
 
@@ -319,7 +338,7 @@ export default function AlertsHost() {
       socket.off("callEnded", clearIfSame);
       socket.off("callRejected", clearIfSame);
     };
-  }, [socket]);
+  }, [socket, navigate]);
 
   // Ringtone while the call screen is open.
   useEffect(() => {

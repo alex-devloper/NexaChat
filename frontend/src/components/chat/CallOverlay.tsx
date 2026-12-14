@@ -20,6 +20,14 @@ type Props = {
 
 type Status = "preparing" | "ringing" | "connecting" | "active" | "ended";
 
+/** Payload of every call socket event this overlay listens to. */
+type CallEvent = {
+  callId?: string;
+  candidate?: RTCIceCandidateInit & { type?: string };
+  answer?: RTCSessionDescriptionInit;
+  reason?: string;
+};
+
 const MEDIA_TIMEOUT_MS = 25_000;
 const ACK_TIMEOUT_MS = 8_000;
 const RING_TIMEOUT_MS = 55_000;
@@ -109,6 +117,14 @@ export default function CallOverlay({
     window.setTimeout(() => onClose(), 2200);
   };
 
+  // Timeout effects below run on status changes only. A ref lets them call the
+  // latest finish without putting it in the dependency list, which would
+  // restart the timers on every render.
+  const finishRef = useRef(finish);
+  useEffect(() => {
+    finishRef.current = finish;
+  });
+
   useEffect(() => {
     let cancelled = false;
 
@@ -122,7 +138,7 @@ export default function CallOverlay({
     const remoteStream = new MediaStream();
     remoteStreamRef.current = remoteStream;
 
-    const matches = (data: any) => String(data?.callId || "") === callId;
+    const matches = (data: CallEvent) => String(data?.callId || "") === callId;
 
     const playRemote = () => {
       void remoteVideoRef.current?.play().catch(() => {});
@@ -168,12 +184,12 @@ export default function CallOverlay({
       }
     };
 
-    const onRinging = (data: any) => {
+    const onRinging = (data: CallEvent) => {
       if (!matches(data)) return;
       setStatus((current) => (current === "preparing" ? "ringing" : current));
     };
 
-    const onAnswered = async (data: any) => {
+    const onAnswered = async (data: CallEvent) => {
       if (direction !== "outgoing" || !matches(data) || !data?.answer) return;
 
       try {
@@ -187,7 +203,7 @@ export default function CallOverlay({
       }
     };
 
-    const onIce = (data: any) => {
+    const onIce = (data: CallEvent) => {
       if (!matches(data) || !data?.candidate) return;
 
       remoteTypesRef.current.add(data.candidate.type || "host");
@@ -200,7 +216,7 @@ export default function CallOverlay({
       void pc.addIceCandidate(data.candidate).catch(() => {});
     };
 
-    const onRejected = (data: any) => {
+    const onRejected = (data: CallEvent) => {
       if (!matches(data)) return;
       finish(
         data?.reason === "no-answer"
@@ -211,16 +227,16 @@ export default function CallOverlay({
       );
     };
 
-    const onEnded = (data: any) => {
+    const onEnded = (data: CallEvent) => {
       if (!matches(data)) return;
       finish(reasonText(data?.reason));
     };
 
-    const onBusy = (data: any) => {
+    const onBusy = (data: CallEvent) => {
       if (matches(data)) finish("User is on another call");
     };
 
-    const onFailed = (data: any) => {
+    const onFailed = (data: CallEvent) => {
       if (matches(data)) finish(data?.reason || "Call failed");
     };
 
@@ -432,7 +448,7 @@ export default function CallOverlay({
       const id = window.setTimeout(() => {
         if (endedRef.current || status !== "preparing") return;
         socket.emit("callEnded", { callId });
-        finish("Could not reach the server. Check your connection.");
+        finishRef.current("Could not reach the server. Check your connection.");
       }, ACK_TIMEOUT_MS);
       return () => window.clearTimeout(id);
     }
@@ -446,7 +462,7 @@ export default function CallOverlay({
     const id = window.setTimeout(() => {
       if (endedRef.current) return;
       socket.emit("callEnded", { callId });
-      finish("No answer");
+      finishRef.current("No answer");
     }, RING_TIMEOUT_MS);
 
     return () => window.clearTimeout(id);

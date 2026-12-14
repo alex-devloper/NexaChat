@@ -54,6 +54,8 @@ export default function PublicProfile() {
   useEffect(() => {
     if (!id) return;
 
+    // A new profile id must show the loader again before the fetch starts.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
 
     api
