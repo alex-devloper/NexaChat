@@ -20,6 +20,31 @@ function hashToken(token: string) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
+/**
+ * The website address used in email links. APP_URL wins, but an APP_URL that
+ * points at the API itself (a common mistake) made reset links open the API
+ * and show {"message":"Not found"}. In that case the page that asked wins.
+ */
+function resolveSiteUrl(origin: string, requestHost?: string): string {
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  const configured = process.env.APP_URL?.replace(/\/+$/, "");
+  const fallback = cleanOrigin.startsWith("http")
+    ? cleanOrigin
+    : "http://localhost:5173";
+
+  if (!configured) return fallback;
+
+  try {
+    if (requestHost && new URL(configured).host === requestHost) {
+      return fallback;
+    }
+  } catch {
+    return fallback;
+  }
+
+  return configured;
+}
+
 /** POST /api/auth/signup */
 router.post("/signup", authLimiter, async (req, res) => {
   try {
@@ -243,14 +268,12 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     user.resetTokenExpiry = new Date(Date.now() + RESET_TOKEN_TTL_MS);
     await user.save();
 
-    // A missing APP_URL used to put localhost:5173 in the email, so the link
-    // never worked on the live site. Fall back to the site that asked.
-    const origin = cleanString(req.headers.origin, 200).replace(/\/+$/, "");
-    const appUrl =
-      process.env.APP_URL?.replace(/\/+$/, "") ||
-      (origin.startsWith("http") ? origin : "http://localhost:5173");
+    const resetBaseUrl = resolveSiteUrl(
+      cleanString(req.headers.origin, 200),
+      req.headers.host
+    );
 
-    const resetUrl = `${appUrl}/reset-password?token=${rawToken}`;
+    const resetUrl = `${resetBaseUrl}/reset-password?token=${rawToken}`;
 
     const isProduction = process.env.NODE_ENV === "production";
 
