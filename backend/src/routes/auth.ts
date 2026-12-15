@@ -16,6 +16,8 @@ const router = Router();
 
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 const RESET_OTP_TTL_MS = 10 * 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCK_MS = 10 * 60 * 1000;
 
 function hashToken(token: string) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -272,6 +274,8 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     const otp = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
     user.resetOtpHash = hashToken(otp);
     user.resetOtpExpiry = new Date(Date.now() + RESET_OTP_TTL_MS);
+    user.resetOtpAttempts = 0;
+    user.resetOtpLockedUntil = null;
 
     await user.save();
 
@@ -351,13 +355,31 @@ router.post("/verify-reset-otp", authLimiter, async (req, res) => {
     }
 
     const user = await User.findOne({ email });
+    if (!user || !user.resetOtpHash || !user.resetOtpExpiry) {
+      return res.status(400).json({ message: "Invalid or expired reset code" });
+    }
+
     if (
-      !user ||
-      !user.resetOtpHash ||
-      !user.resetOtpExpiry ||
-      new Date(user.resetOtpExpiry).getTime() <= Date.now() ||
-      user.resetOtpHash !== hashToken(otp)
+      user.resetOtpLockedUntil &&
+      new Date(user.resetOtpLockedUntil).getTime() > Date.now()
     ) {
+      return res
+        .status(429)
+        .json({ message: "Too many attempts. Try again in a few minutes." });
+    }
+
+    const expired = new Date(user.resetOtpExpiry).getTime() <= Date.now();
+    const matches = user.resetOtpHash === hashToken(otp);
+
+    if (expired || !matches) {
+      user.resetOtpAttempts = (user.resetOtpAttempts ?? 0) + 1;
+      if (user.resetOtpAttempts >= MAX_OTP_ATTEMPTS) {
+        user.resetOtpLockedUntil = new Date(Date.now() + OTP_LOCK_MS);
+        user.resetOtpHash = null;
+        user.resetOtpExpiry = null;
+        user.resetOtpAttempts = 0;
+      }
+      await user.save();
       return res.status(400).json({ message: "Invalid or expired reset code" });
     }
 
@@ -367,6 +389,8 @@ router.post("/verify-reset-otp", authLimiter, async (req, res) => {
     user.resetTokenExpiry = new Date(Date.now() + 5 * 60 * 1000);
     user.resetOtpHash = null;
     user.resetOtpExpiry = null;
+    user.resetOtpAttempts = 0;
+    user.resetOtpLockedUntil = null;
     await user.save();
 
     return res.json({ resetToken: rawToken });
@@ -380,8 +404,6 @@ router.post("/verify-reset-otp", authLimiter, async (req, res) => {
 router.post("/reset-password", authLimiter, async (req, res) => {
   try {
     const token = cleanString(req.body?.token, 200);
-    const email = cleanString(req.body?.email, LIMITS.email).toLowerCase();
-    const otp = cleanString(req.body?.otp, 10);
     const newPassword =
       typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
 
@@ -397,34 +419,19 @@ router.post("/reset-password", authLimiter, async (req, res) => {
         .json({ message: "Password must be 6-128 characters" });
     }
 
-    if (!token && (!email || !otp)) {
+    if (!token) {
       return res
         .status(400)
-        .json({ message: "Reset code and email are required" });
+        .json({ message: "Reset token is required" });
     }
 
-    let user = null;
-
-    if (token) {
-      user = await User.findOne({
-        resetTokenHash: hashToken(token),
-        resetTokenExpiry: { $gt: new Date() },
-      });
-    } else {
-      const found = await User.findOne({ email });
-      if (
-        found &&
-        found.resetOtpHash &&
-        found.resetOtpExpiry &&
-        new Date(found.resetOtpExpiry).getTime() > Date.now() &&
-        found.resetOtpHash === hashToken(otp)
-      ) {
-        user = found;
-      }
-    }
+    const user = await User.findOne({
+      resetTokenHash: hashToken(token),
+      resetTokenExpiry: { $gt: new Date() },
+    });
 
     if (!user) {
-      return res.status(400).json({ message: "Invalid or expired reset code" });
+      return res.status(400).json({ message: "Invalid or expired reset link" });
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
@@ -432,6 +439,8 @@ router.post("/reset-password", authLimiter, async (req, res) => {
     user.resetTokenExpiry = null;
     user.resetOtpHash = null;
     user.resetOtpExpiry = null;
+    user.resetOtpAttempts = 0;
+    user.resetOtpLockedUntil = null;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
