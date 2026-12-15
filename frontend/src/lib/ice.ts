@@ -1,4 +1,4 @@
-import { API_URL, getAuthToken } from "./api";
+import { API_URL } from "./api";
 
 /**
  * Direct peer-to-peer calls only connect when both sides are on the same LAN
@@ -86,14 +86,12 @@ function normalize(servers: unknown): RTCIceServer[] {
 
 export async function getIceServers(): Promise<IceServers> {
   const fallback = [...STUN_SERVERS, ...envTurnServers()];
-  const token = getAuthToken();
-
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 5000);
 
   try {
     const response = await fetch(`${API_URL}/api/calls/ice`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
       signal: controller.signal,
     });
 

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import io, { Socket } from "socket.io-client";
 
-import { API_URL, getAuthToken } from "./api";
+import { API_URL } from "./api";
 
 /**
  * One socket per browser tab, shared by every page.
@@ -28,12 +28,12 @@ function readUser(): {
 }
 
 export function SocketProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string>(() => getAuthToken());
+  const [token, setToken] = useState<string>(() => sessionStorage.getItem("user") || "");
   const [socket, setSocket] = useState<Socket | null>(null);
 
   // Keep the token in sync with login/logout (and with other tabs).
   useEffect(() => {
-    const refresh = () => setToken(getAuthToken());
+    const refresh = () => setToken(sessionStorage.getItem("user") || "");
 
     window.addEventListener("nexa:auth", refresh);
     window.addEventListener("storage", refresh);
@@ -54,7 +54,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     const s = io(API_URL, {
       transports: ["websocket"],
-      auth: { token },
+      withCredentials: true,
+      auth: {},
     });
 
     const announce = () => {

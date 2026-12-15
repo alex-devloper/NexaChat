@@ -14,6 +14,19 @@ import {
 
 const router = Router();
 
+const AUTH_COOKIE = "nexachat_token";
+
+function authCookieOptions() {
+  const isProduction = process.env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: (isProduction ? "none" : "lax") as "none" | "lax",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 const RESET_OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
@@ -111,6 +124,8 @@ router.post("/signup", authLimiter, async (req, res) => {
 
     const token = signToken(user._id.toString(), user.tokenVersion ?? 0);
 
+    res.cookie(AUTH_COOKIE, token, authCookieOptions());
+
     return res.status(201).json({
       message: "Signup successful 🎉",
       token,
@@ -157,8 +172,11 @@ router.post("/login", loginLimiter, async (req, res) => {
     user.lastSeen = new Date();
     await user.save();
 
+    const token = signToken(user._id.toString(), user.tokenVersion ?? 0);
+    res.cookie(AUTH_COOKIE, token, authCookieOptions());
+
     return res.json({
-      token: signToken(user._id.toString(), user.tokenVersion ?? 0),
+      token,
       user: toPublicUser(user),
     });
   } catch (err) {
@@ -496,6 +514,12 @@ router.post("/change-password", requireAuth, authLimiter, async (req, res) => {
     console.error("change-password error:", err);
     return res.status(500).json({ message: "Could not change password" });
   }
+});
+
+/** POST /api/auth/logout — clear the session cookie. */
+router.post("/logout", (_req, res) => {
+  res.clearCookie(AUTH_COOKIE, authCookieOptions());
+  return res.json({ message: "Logged out" });
 });
 
 export default router;

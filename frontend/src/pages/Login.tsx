@@ -29,7 +29,6 @@ export default function Login() {
         password,
       });
 
-      sessionStorage.setItem("token", res.data.token);
       sessionStorage.setItem("user", JSON.stringify(res.data.user));
 
       // Let the shared socket connect before the chat page mounts.

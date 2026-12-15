@@ -8,7 +8,7 @@ export const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
-export const api = axios.create({ baseURL: API_URL });
+export const api = axios.create({ baseURL: API_URL, withCredentials: true });
 
 /**
  * Turns any stored media path into a URL the browser can actually load.
@@ -50,16 +50,11 @@ export function mediaUrl(value?: string | null): string {
   }
 }
 
-/** Attach the Bearer token to every request. */
-api.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem("token");
-
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-
-  return config;
-});
+/**
+ * Session lives in an HttpOnly cookie set by the backend, so the client never
+ * touches the token. withCredentials above sends it automatically.
+ */
+api.interceptors.request.use((config) => config);
 
 /**
  * An expired or invalid session should land on /login instead of leaving
@@ -80,9 +75,7 @@ api.interceptors.response.use(
     );
 
     if (status === 401 && !isAuthAttempt) {
-      sessionStorage.removeItem("token");
       sessionStorage.removeItem("user");
-      localStorage.removeItem("token");
       localStorage.removeItem("user");
       window.dispatchEvent(new Event("nexa:auth"));
 
@@ -95,9 +88,9 @@ api.interceptors.response.use(
   }
 );
 
-/** Read the token for the socket handshake. */
+/** Socket auth is carried by the HttpOnly cookie; no token in JS. */
 export function getAuthToken(): string {
-  return sessionStorage.getItem("token") || "";
+  return "";
 }
 
 export default api;

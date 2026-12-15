@@ -184,7 +184,7 @@ router.post(
         await fs.unlink(file.path).catch(() => {});
         console.error("upload error:", uploadErr);
         return res.status(500).json({
-          message: (uploadErr as Error).message || "Could not store file",
+          message: "Could not store file",
         });
       }
     });

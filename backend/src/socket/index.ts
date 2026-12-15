@@ -125,6 +125,18 @@ function extractToken(socket: Socket): string | null {
     return fromAuth.replace(/^Bearer\s+/i, "").trim();
   }
 
+  const cookieHeader = socket.handshake.headers.cookie;
+  if (typeof cookieHeader === "string") {
+    const match = cookieHeader.match(/(?:^|;\s*)nexachat_token=([^;]+)/);
+    if (match) {
+      try {
+        return decodeURIComponent(match[1]).trim();
+      } catch {
+        return match[1].trim();
+      }
+    }
+  }
+
   const header = socket.handshake.headers.authorization;
   if (typeof header === "string") {
     const [scheme, token] = header.split(" ");

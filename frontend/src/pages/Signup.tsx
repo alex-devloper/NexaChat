@@ -17,7 +17,7 @@ export default function Signup() {
   const [loading, setLoading] = useState(false);
 
   // Already signed in? No need to show the signup form.
-  if (sessionStorage.getItem("token")) {
+  if (sessionStorage.getItem("user")) {
     return <Navigate to="/chat" replace />;
   }
 
@@ -67,7 +67,6 @@ export default function Signup() {
         password,
       });
 
-      sessionStorage.setItem("token", res.data.token);
       sessionStorage.setItem("user", JSON.stringify(res.data.user));
       window.dispatchEvent(new Event("nexa:auth"));
 

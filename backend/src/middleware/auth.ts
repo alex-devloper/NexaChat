@@ -30,12 +30,27 @@ function readBearerToken(req: Request): string | null {
   return token.trim();
 }
 
+function readCookieToken(req: Request): string | null {
+  const header = req.headers.cookie;
+  if (!header) return null;
+
+  const match = header.match(/(?:^|;\s*)nexachat_token=([^;]+)/);
+  if (!match) return null;
+
+  try {
+    return decodeURIComponent(match[1]).trim();
+  } catch {
+    return match[1].trim();
+  }
+}
+
 /**
- * Verifies the Bearer JWT and sets req.userId.
+ * Verifies the JWT (from an HttpOnly cookie, falling back to a Bearer
+ * header for older clients) and sets req.userId.
  * Every private route must use this; the client never gets to name the user.
  */
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const token = readBearerToken(req);
+  const token = readCookieToken(req) || readBearerToken(req);
 
   if (!token) {
     return res.status(401).json({ message: "Authentication required" });
