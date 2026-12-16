@@ -103,7 +103,7 @@ export default function Profile() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ✅ Save profile (name + about + profilePic)
+  // Save profile (name + about + profilePic)
   const saveProfile = async (newProfilePic?: string) => {
     if (!userData?.id) return;
 
@@ -114,14 +114,11 @@ export default function Profile() {
       const finalProfilePic =
         typeof newProfilePic === "string" ? newProfilePic : profilePic;
 
-      // ✅ IMPORTANT: tumhara route /api/user/update/:id hai
-      const res = await api.put(`/api/user/update/${userData.id}`,
-        {
-          name,
-          about,
-          profilePic: finalProfilePic,
-        }
-      );
+      const res = await api.put(`/api/user/update/${userData.id}`, {
+        name,
+        about,
+        profilePic: finalProfilePic,
+      });
 
       const updatedUser = {
         ...userData,
@@ -130,12 +127,10 @@ export default function Profile() {
         profilePic: res.data.user.profilePic,
       };
 
-      // ✅ update storage
       sessionStorage.setItem("user", JSON.stringify(updatedUser));
       localStorage.setItem("user", JSON.stringify(updatedUser));
       setUserData(updatedUser);
 
-      // ✅ update UI
       setProfilePic(res.data.user.profilePic || "");
       setMsg("Profile updated");
     } catch (err) {
@@ -146,7 +141,7 @@ export default function Profile() {
     }
   };
 
-  // ✅ Upload DP
+  // Upload DP
   const uploadDp = async (file: File) => {
     try {
       setSaving(true);
@@ -165,7 +160,7 @@ export default function Profile() {
     }
   };
 
-  // ✅ Remove DP
+  // Remove DP
   const removeDp = async () => {
     if (saving) return;
     setProfilePic("");
@@ -173,310 +168,285 @@ export default function Profile() {
     setMsg("Profile photo removed");
   };
 
+  const displayName = name || "User";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "U";
+
   return (
     <>
-      {/* ✅ Navbar */}
       <Navbar />
 
-      <div style={{ padding: 20, maxWidth: 520, margin: "0 auto" }}>
-        <h2 style={{ marginBottom: 10 }}>My Profile</h2>
+      <div className="prof-page">
+        {/* Hero card */}
+        <div className="prof-hero">
+          <div className="prof-hero-banner" />
 
-        {/* ✅ Profile Card */}
-        <div
-          style={{
-            marginTop: 10,
-            padding: 16,
-            border: "1px solid var(--border)",
-            borderRadius: 16,
-            background: "var(--bg-card)",
-            display: "flex",
-            gap: 16,
-            alignItems: "center",
-          }}
-        >
-          {/* DP */}
-          <div
-            onClick={() => fileRef.current?.click()}
-            title="Click to change photo"
-            style={{
-              width: 92,
-              height: 92,
-              borderRadius: "50%",
-              background: "var(--surface-3)",
-              overflow: "hidden",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-              cursor: "pointer",
-              border: "2px solid #ddd",
-            }}
-          >
-            {profilePic ? (
-              <img
-                src={mediaUrl(profilePic)}
-                alt="dp"
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            ) : (
-              <Icon name="user" size={40} strokeWidth={1.2} />
-            )}
+          <div className="prof-avatar-wrap">
+            <div
+              className="prof-avatar"
+              onClick={() => fileRef.current?.click()}
+              title="Click to change photo"
+            >
+              {profilePic ? (
+                <img src={mediaUrl(profilePic)} alt="dp" />
+              ) : (
+                <span className="prof-avatar-letter">{initial}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="prof-avatar-edit"
+              onClick={() => fileRef.current?.click()}
+              disabled={saving}
+              aria-label="Change photo"
+              title="Change photo"
+            >
+              <Icon name="image" size={16} strokeWidth={2} />
+            </button>
           </div>
 
-          {/* Info */}
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 900, fontSize: 18 }}>
-              {name || "User"}
-            </div>
+          <div className="prof-hero-name">{displayName}</div>
+          <div className="prof-hero-username">
+            @{userData.username || "username"}
+          </div>
+          <div className={`prof-hero-about${about ? "" : " is-empty"}`}>
+            {about || "No bio yet"}
+          </div>
 
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
-              @{userData.username || "username"}
-            </div>
-
-            <div
-              style={{ marginTop: 8, fontSize: 13, color: "var(--text-muted)" }}
-            >
-              {about ? about : "No bio yet"}
-            </div>
-
-            <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-              <button
-                onClick={() => setEditMode((p) => !p)}
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: 10,
-                  border: "1px solid var(--border)",
-                  background: "var(--bg-card)",
-                  cursor: "pointer",
-                  fontWeight: 700,
-                  flex: 1,
-                }}
-              >
-                {editMode ? "Close Edit" : "Edit Profile"}
-              </button>
-
-              <button
-                onClick={() => fileRef.current?.click()}
-                disabled={saving}
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: saving ? "gray" : "var(--primary)",
-                  color: "#04140d",
-                  cursor: "pointer",
-                  fontWeight: 800,
-                  flex: 1,
-                }}
-              >
-                {saving ? "Uploading..." : "Change Photo"}
-              </button>
-            </div>
-
-            <div style={{ marginTop: 10 }}>
-              <button
-                onClick={removeDp}
-                disabled={saving}
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: 10,
-                  border: "1px solid #ff3b30",
-                  background: "var(--bg-card)",
-                  color: "#ff3b30",
-                  cursor: "pointer",
-                  fontWeight: 800,
-                  width: "100%",
-                }}
-              >
-                Remove Photo
-              </button>
-            </div>
-
+          <div className="prof-hero-actions">
             <button
-              onClick={() => cameraRef.current?.click()}
-              disabled={saving}
-              style={{
-                marginTop: 8,
-                padding: "8px 12px",
-                borderRadius: 10,
-                border: "1px solid var(--border)",
-                background: "var(--bg-card)",
-                cursor: "pointer",
-                fontWeight: 700,
-                width: "100%",
-              }}
+              type="button"
+              className="prof-btn prof-btn-ghost"
+              onClick={() => setEditMode(true)}
             >
-              Take Photo
+              Edit profile
             </button>
-
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              style={{ display: "none" }}
-              onChange={(e) => {
-                pickPhoto(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-
-            <input
-              ref={cameraRef}
-              type="file"
-              accept="image/*"
-              capture="user"
-              style={{ display: "none" }}
-              onChange={(e) => {
-                pickPhoto(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
+            <button
+              type="button"
+              className="prof-btn prof-btn-primary"
+              onClick={() => fileRef.current?.click()}
+              disabled={saving}
+            >
+              {saving ? "Uploading..." : "Change photo"}
+            </button>
           </div>
         </div>
 
-        {/* Business details (read-only; edit in Settings) */}
-        {(userData?.accountType === "business" || userData?.isBusiness) && userData?.businessActive && (
-          <div
-            style={{
-              marginTop: 14,
-              padding: 16,
-              border: "1px solid var(--border)",
-              borderRadius: 16,
-              background: "var(--bg-card)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <span style={{ fontWeight: 900, fontSize: 16 }}>
-                {userData?.businessName || "Business"}
-              </span>
-              <span className="business-badge">Business</span>
-              {userData?.businessVerified && (
-                <span style={{ fontSize: 11, fontWeight: 700, color: "#1b5e20" }}>
-                  ✓ Verified
-                </span>
-              )}
+        {/* Info card */}
+        <div className="prof-card">
+          <div className="prof-card-title">About</div>
+
+          <div className="prof-row">
+            <div className="prof-row-icon">
+              <Icon name="user" size={18} strokeWidth={1.6} />
             </div>
-            {userData?.businessCategory && (
-              <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 6 }}>
-                {userData.businessCategory}
-              </div>
-            )}
-            {userData?.businessDescription && (
-              <div style={{ fontSize: 13, color: "var(--text-main)", marginBottom: 8 }}>
-                {userData.businessDescription}
-              </div>
-            )}
-            <div style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              {userData?.businessAddress && (
-                <div>
-                  <span style={{ fontWeight: 700 }}>Address: </span>
-                  {userData.businessAddress}
-                </div>
-              )}
-              {userData?.businessHours && (
-                <div>
-                  <span style={{ fontWeight: 700 }}>Hours: </span>
-                  {userData.businessHours}
-                </div>
-              )}
-              {userData?.businessWebsite && (
-                <div>
-                  <span style={{ fontWeight: 700 }}>Website: </span>
-                  <a
-                    href={
-                      /^https?:\/\//i.test(userData.businessWebsite)
-                        ? userData.businessWebsite
-                        : `https://${userData.businessWebsite}`
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: "var(--primary)" }}
-                  >
-                    {userData.businessWebsite}
-                  </a>
-                </div>
-              )}
-            </div>
-            <div style={{ marginTop: 10, fontSize: 12, color: "var(--text-muted)" }}>
-              Edit these details in Settings.
+            <div className="prof-row-body">
+              <div className="prof-row-label">Name</div>
+              <div className="prof-row-value">{displayName}</div>
             </div>
           </div>
-        )}
 
-        {/* ✅ Edit Mode */}
+          <div className="prof-row">
+            <div className="prof-row-icon">
+              <Icon name="contact" size={18} strokeWidth={1.6} />
+            </div>
+            <div className="prof-row-body">
+              <div className="prof-row-label">Username</div>
+              <div className="prof-row-value">
+                @{userData.username || "username"}
+              </div>
+            </div>
+          </div>
+
+          <div className="prof-row">
+            <div className="prof-row-icon">
+              <Icon name="chat" size={18} strokeWidth={1.6} />
+            </div>
+            <div className="prof-row-body">
+              <div className="prof-row-label">Bio</div>
+              <div className={`prof-row-value${about ? "" : " is-empty"}`}>
+                {about || "No bio yet"}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Photo actions card */}
+        <div className="prof-card prof-card-list">
+          <button
+            type="button"
+            className="prof-action-row"
+            onClick={() => fileRef.current?.click()}
+            disabled={saving}
+          >
+            <span className="prof-row-icon">
+              <Icon name="image" size={18} strokeWidth={1.6} />
+            </span>
+            <span className="prof-action-text">Choose photo</span>
+          </button>
+
+          <button
+            type="button"
+            className="prof-action-row"
+            onClick={() => cameraRef.current?.click()}
+            disabled={saving}
+          >
+            <span className="prof-row-icon">
+              <Icon name="image" size={18} strokeWidth={1.6} />
+            </span>
+            <span className="prof-action-text">Take photo</span>
+          </button>
+
+          {profilePic && (
+            <button
+              type="button"
+              className="prof-action-row prof-action-danger"
+              onClick={removeDp}
+              disabled={saving}
+            >
+              <span className="prof-row-icon">
+                <Icon name="trash" size={18} strokeWidth={1.6} />
+              </span>
+              <span className="prof-action-text">Remove photo</span>
+            </button>
+          )}
+        </div>
+
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            pickPhoto(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="user"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            pickPhoto(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+
+        {/* Business details (read-only; edit in Settings) */}
+        {(userData?.accountType === "business" || userData?.isBusiness) &&
+          userData?.businessActive && (
+            <div className="prof-card">
+              <div className="prof-biz-head">
+                <span className="prof-biz-name">
+                  {userData?.businessName || "Business"}
+                </span>
+                <span className="business-badge">Business</span>
+                {userData?.businessVerified && (
+                  <span className="prof-biz-verified">✓ Verified</span>
+                )}
+              </div>
+              {userData?.businessCategory && (
+                <div className="prof-biz-category">
+                  {userData.businessCategory}
+                </div>
+              )}
+              {userData?.businessDescription && (
+                <div className="prof-biz-desc">
+                  {userData.businessDescription}
+                </div>
+              )}
+              <div className="prof-biz-grid">
+                {userData?.businessAddress && (
+                  <div>
+                    <span className="prof-biz-key">Address: </span>
+                    {userData.businessAddress}
+                  </div>
+                )}
+                {userData?.businessHours && (
+                  <div>
+                    <span className="prof-biz-key">Hours: </span>
+                    {userData.businessHours}
+                  </div>
+                )}
+                {userData?.businessWebsite && (
+                  <div>
+                    <span className="prof-biz-key">Website: </span>
+                    <a
+                      href={
+                        /^https?:\/\//i.test(userData.businessWebsite)
+                          ? userData.businessWebsite
+                          : `https://${userData.businessWebsite}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {userData.businessWebsite}
+                    </a>
+                  </div>
+                )}
+              </div>
+              <div className="prof-biz-note">
+                Edit these details in Settings.
+              </div>
+            </div>
+          )}
+
+        {msg && <div className="prof-msg">{msg}</div>}
+
+        {/* Edit profile sheet (WhatsApp style) */}
         {editMode && (
           <div
-            style={{
-              marginTop: 14,
-              padding: 16,
-              border: "1px solid var(--border)",
-              borderRadius: 16,
-              background: "var(--bg-card)",
+            className="prof-sheet-backdrop"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) setEditMode(false);
             }}
           >
-            <h3 style={{ marginTop: 0, marginBottom: 10 }}>Edit Profile</h3>
+            <div className="prof-sheet">
+              <div className="prof-sheet-head">
+                <button
+                  type="button"
+                  className="prof-sheet-cancel"
+                  onClick={() => setEditMode(false)}
+                  disabled={saving}
+                >
+                  Cancel
+                </button>
+                <span className="prof-sheet-title">Edit profile</span>
+                <button
+                  type="button"
+                  className="prof-sheet-save"
+                  onClick={() => saveProfile()}
+                  disabled={saving}
+                >
+                  {saving ? "Saving..." : "Save"}
+                </button>
+              </div>
 
-            <div style={{ marginTop: 10 }}>
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Name</label>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                style={{
-                  width: "100%",
-                  marginTop: 6,
-                  padding: 10,
-                  border: "1px solid var(--border)",
-                  borderRadius: 10,
-                  outline: "none",
-                  background: "var(--surface-2)",
-                  color: "var(--text-main)",
-                  fontSize: 14,
-                }}
-              />
+              <label className="prof-field">
+                <span className="prof-field-label">Name</span>
+                <input
+                  className="prof-input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                  maxLength={60}
+                />
+              </label>
+
+              <label className="prof-field">
+                <span className="prof-field-label">About</span>
+                <textarea
+                  className="prof-input prof-textarea"
+                  value={about}
+                  onChange={(e) => setAbout(e.target.value)}
+                  placeholder="Write something about you..."
+                  maxLength={140}
+                />
+                <span className="prof-field-count">{about.length}/140</span>
+              </label>
             </div>
-
-            <div style={{ marginTop: 14 }}>
-              <label style={{ fontSize: 13, fontWeight: 700 }}>About</label>
-              <textarea
-                value={about}
-                onChange={(e) => setAbout(e.target.value)}
-                placeholder="Write something about you..."
-                style={{
-                  width: "100%",
-                  marginTop: 6,
-                  padding: 10,
-                  border: "1px solid var(--border)",
-                  borderRadius: 10,
-                  outline: "none",
-                  resize: "none",
-                  minHeight: 80,
-                  background: "var(--surface-2)",
-                  color: "var(--text-main)",
-                  fontSize: 14,
-                  fontFamily: "inherit",
-                }}
-              />
-            </div>
-
-            <button
-              onClick={() => saveProfile()}
-              disabled={saving}
-              style={{
-                marginTop: 14,
-                padding: "10px 14px",
-                borderRadius: 12,
-                border: "none",
-                background: saving ? "gray" : "var(--primary)",
-                color: "#04140d",
-                cursor: "pointer",
-                fontWeight: 900,
-                width: "100%",
-                fontSize: 14,
-              }}
-            >
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
           </div>
         )}
 
@@ -490,14 +460,6 @@ export default function Profile() {
               clearPending();
             }}
           />
-        )}
-
-        {msg && (
-          <div
-            style={{ marginTop: 14, fontSize: 13, color: "var(--text-main)" }}
-          >
-            {msg}
-          </div>
         )}
       </div>
     </>
