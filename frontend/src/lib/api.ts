@@ -24,6 +24,9 @@ export function mediaUrl(value?: string | null): string {
   const clean = value.replace(/\s+/g, "");
   if (!clean) return "";
 
+  // Profile photos may be small inline images saved in the database.
+  if (/^data:image\/(jpeg|png|webp);base64,/i.test(clean)) return clean;
+
   if (!/^https?:\/\//i.test(clean)) {
     return `${API_URL}${clean.startsWith("/") ? "" : "/"}${clean}`;
   }

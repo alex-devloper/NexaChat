@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/auth";
 import {
   cleanString,
   isSafeMediaUrl,
+  isSafeProfilePicUrl,
   LIMITS,
 } from "../utils/validate";
 
@@ -107,8 +108,9 @@ router.put("/update/:id", requireAuth, async (req, res) => {
 
     if (req.body?.profilePic !== undefined) {
       const profilePic = cleanString(req.body.profilePic, LIMITS.profilePic);
-      // Only http(s) URLs or site-relative paths: blocks javascript:/data: URLs.
-      if (profilePic && !isSafeMediaUrl(profilePic)) {
+      // Allows http(s), site-relative paths, or a small base64 image.
+      // Blocks javascript: URLs and other types.
+      if (profilePic && !isSafeProfilePicUrl(profilePic)) {
         return res.status(400).json({ message: "Invalid profile picture URL" });
       }
       updates.profilePic = profilePic;

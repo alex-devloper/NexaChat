@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { avatarDataUrl } from "../lib/avatar";
 import Icon from "../components/Icon";
 
 export default function Profile() {
@@ -71,19 +72,10 @@ export default function Profile() {
       setSaving(true);
       setMsg("");
 
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const res = await api.post("/api/upload", formData);
-
-      const url = res.data?.file?.url;
-      if (!url) {
-        setMsg("Upload failed");
-        return;
-      }
-
-      // ✅ save url in profile
-      await saveProfile(url);
+      // Save a small image inside the profile so a server restart cannot
+      // delete it (Render wipes local uploads on every deploy/restart).
+      const dataUrl = await avatarDataUrl(file);
+      await saveProfile(dataUrl);
       setMsg("Profile photo updated");
     } catch (err) {
       console.log("DP upload error:", err);

@@ -12,7 +12,7 @@ export const LIMITS = {
   message: 4000,
   replyText: 200,
   search: 40,
-  profilePic: 500,
+  profilePic: 800_000,
   businessName: 80,
   businessCategory: 60,
   businessDescription: 300,
@@ -53,4 +53,17 @@ export function isSafeMediaUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Profile pictures may also be small base64 JPEG/PNG/WebP images. Hosted
+ * servers can wipe local uploads on restart, so the avatar is kept in the DB.
+ */
+export function isSafeProfilePicUrl(value: string): boolean {
+  if (isSafeMediaUrl(value)) return true;
+  if (value.length > LIMITS.profilePic) return false;
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(
+    value
+  );
+  return !!match && match[2].length > 0;
 }

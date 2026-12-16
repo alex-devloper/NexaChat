@@ -62,7 +62,7 @@ app.post(
   razorpayWebhook
 );
 
-app.use(express.json({ limit: "100kb" }));
+app.use(express.json({ limit: "1mb" }));
 
 // Static media: never let a browser sniff or execute an upload as a page.
 app.use(
