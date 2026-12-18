@@ -15,12 +15,10 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function pushSupported(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window &&
-    "Notification" in window
-  );
+  // The OS-level Notification API is enough to ask for permission and show
+  // in-app alerts. Background push (service worker + PushManager) is optional,
+  // so mobile WebViews that lack it still get a working notification toggle.
+  return typeof window !== "undefined" && "Notification" in window;
 }
 
 export type NotificationResult = {
@@ -33,13 +31,17 @@ export type NotificationResult = {
 };
 
 async function getRegistration(): Promise<ServiceWorkerRegistration | null> {
-  if (!pushSupported()) return null;
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
 
-  const existing = await navigator.serviceWorker.getRegistration();
-  if (existing) return existing;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (existing) return existing;
 
-  await navigator.serviceWorker.register("/sw.js");
-  return navigator.serviceWorker.ready;
+    await navigator.serviceWorker.register("/sw.js");
+    return navigator.serviceWorker.ready;
+  } catch {
+    return null;
+  }
 }
 
 const IN_APP_ONLY = "Notifications on (while app is open)";
@@ -47,6 +49,7 @@ const IN_APP_ONLY = "Notifications on (while app is open)";
 /** True when this browser already registered background push. */
 export async function pushAlreadyEnabled(): Promise<boolean> {
   if (!pushSupported() || Notification.permission !== "granted") return false;
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
 
   try {
     const registration = await getRegistration();
@@ -110,6 +113,10 @@ export async function enablePush(): Promise<NotificationResult> {
       return { ok: true, message: IN_APP_ONLY, push: false, os: true };
     }
 
+    if (!("PushManager" in window)) {
+      return { ok: true, message: IN_APP_ONLY, push: false, os: true };
+    }
+
     const { data } = await api.get("/api/push/public-key");
     if (!data?.enabled || !data.publicKey) {
       return { ok: true, message: IN_APP_ONLY, push: false, os: true };
@@ -142,6 +149,7 @@ export async function enablePush(): Promise<NotificationResult> {
 /** Removes this device's subscription (permission itself stays granted). */
 export async function disablePush(): Promise<void> {
   if (!pushSupported()) return;
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
 
   try {
     const registration = await getRegistration();
