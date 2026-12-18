@@ -6,6 +6,7 @@ import FcmToken from "../models/FcmToken";
 import { requireAuth } from "../middleware/auth";
 import { pushLimiter } from "../middleware/rateLimit";
 import { getVapidPublicKey, pushIsConfigured } from "../lib/push";
+import { fcmIsConfigured } from "../lib/fcm";
 import { cleanString } from "../utils/validate";
 
 const router = Router();
@@ -127,6 +128,11 @@ router.post("/fcm-unsubscribe", requireAuth, pushLimiter, async (req, res) => {
     console.error("fcm unsubscribe error:", err);
     return res.status(500).json({ message: "Could not remove FCM token" });
   }
+});
+
+/** GET /api/push/fcm-status — is FCM configured on the server. */
+router.get("/fcm-status", requireAuth, (_req, res) => {
+  return res.json({ configured: fcmIsConfigured() });
 });
 
 export default router;
