@@ -53,8 +53,9 @@ export default function AttachMenu({
     };
   }, [open]);
 
-  const handleFile = (input: HTMLInputElement | null) => {
+  const handleFile = (input: HTMLInputElement | null, message: string) => {
     setOpen(false);
+    if (!window.confirm(message)) return;
     input?.click();
   };
 
@@ -86,7 +87,12 @@ export default function AttachMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={() => handleFile(mediaRef.current)}
+            onClick={() =>
+              handleFile(
+                mediaRef.current,
+                "Allow NexaChat to access your photos and videos to send them?"
+              )
+            }
           >
             <span className="attach-item-icon attach-icon-media">
               <Icon name="image" size={16} />
@@ -100,7 +106,12 @@ export default function AttachMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={() => handleFile(documentRef.current)}
+            onClick={() =>
+              handleFile(
+                documentRef.current,
+                "Allow NexaChat to access your files to send them?"
+              )
+            }
           >
             <span className="attach-item-icon attach-icon-doc">
               <Icon name="doc" size={16} />
