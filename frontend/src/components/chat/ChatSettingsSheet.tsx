@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import Icon from "../Icon";
-import { mediaUrl } from "../../lib/api";
+import { api, mediaUrl } from "../../lib/api";
 
 type Props = {
   user: { userId: string; name: string; username?: string; profilePic?: string };
@@ -35,6 +35,8 @@ export default function ChatSettingsSheet({
 }: Props) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportText, setReportText] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
@@ -225,6 +227,83 @@ export default function ChatSettingsSheet({
             </button>
           )}
         </div>
+
+        <div className="sheet-row">
+          <div>
+            <div className="sheet-row-title">Report contact</div>
+            <div className="sheet-row-desc">
+              Tell us about abuse, spam or fake profiles
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="sheet-btn sheet-btn-ghost"
+            onClick={() => setReportOpen(true)}
+          >
+            Report
+          </button>
+        </div>
+
+        {reportOpen && (
+          <div style={{ padding: "4px 0 10px" }}>
+            <textarea
+              value={reportText}
+              onChange={(e) => setReportText(e.target.value)}
+              placeholder="What happened?"
+              maxLength={500}
+              rows={3}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                padding: "10px 12px",
+                borderRadius: 10,
+                border: "1px solid var(--border)",
+                background: "var(--surface-2)",
+                color: "var(--text-main)",
+                fontSize: 14,
+                resize: "vertical",
+              }}
+            />
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                className="sheet-btn sheet-btn-ghost"
+                onClick={() => {
+                  setReportOpen(false);
+                  setReportText("");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="sheet-btn sheet-btn-danger"
+                disabled={busy || reportText.trim().length < 3}
+                onClick={() =>
+                  void run(async () => {
+                    try {
+                      const res = await api.post(
+                        `/api/user/report/${user.userId}`,
+                        { reason: reportText }
+                      );
+                      setNote(res.data?.message || "Report sent. Thank you.");
+                      setReportOpen(false);
+                      setReportText("");
+                    } catch (err) {
+                      const message =
+                        (err as { response?: { data?: { message?: string } } })
+                          ?.response?.data?.message || "Could not send the report";
+                      setNote(message);
+                    }
+                  })
+                }
+              >
+                Send report
+              </button>
+            </div>
+          </div>
+        )}
 
         {blockedByThem && (
           <div className="sheet-note">This contact has blocked you.</div>

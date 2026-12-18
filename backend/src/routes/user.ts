@@ -1,7 +1,13 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import User, { toPublicUser } from "../models/User";
+import Message from "../models/Message";
+import Conversation from "../models/Conversation";
+import PushSubscription from "../models/PushSubscription";
+import Report from "../models/Report";
 import { requireAuth } from "../middleware/auth";
+import { authLimiter } from "../middleware/rateLimit";
 import {
   cleanString,
   isSafeMediaUrl,
@@ -258,6 +264,108 @@ router.post("/block/:id", requireAuth, async (req, res) => {
   } catch (err) {
     console.error("block user error:", err);
     return res.status(500).json({ message: "Could not update block status" });
+  }
+});
+
+/** POST /api/user/report/:id — report another user for abuse */
+router.post("/report/:id", requireAuth, authLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
+
+    if (id === req.userId) {
+      return res.status(400).json({ message: "You cannot report yourself" });
+    }
+
+    const target = await User.findById(id).select("_id");
+    if (!target) return res.status(404).json({ message: "User not found" });
+
+    const reason = cleanString(req.body?.reason, 500);
+    if (reason.length < 3) {
+      return res.status(400).json({ message: "Please describe the problem" });
+    }
+
+    // One report per user per day keeps the report list clean.
+    const recent = await Report.findOne({
+      reporter: req.userId,
+      reported: id,
+      createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    }).select("_id");
+
+    if (recent) {
+      return res
+        .status(429)
+        .json({ message: "You already reported this user today" });
+    }
+
+    await Report.create({ reporter: req.userId, reported: id, reason });
+
+    console.log(`🚩 Report: ${req.userId} reported ${id}`);
+
+    return res.status(201).json({ message: "Report sent. Thank you." });
+  } catch (err) {
+    console.error("report user error:", err);
+    return res.status(500).json({ message: "Could not send the report" });
+  }
+});
+
+/** DELETE /api/user/account — delete the logged-in account and its data */
+router.delete("/account", requireAuth, authLimiter, async (req, res) => {
+  try {
+    const password =
+      typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!password) {
+      return res
+        .status(400)
+        .json({ message: "Password is required to delete your account" });
+    }
+
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const ok = await bcrypt.compare(password, user.password);
+    if (!ok) {
+      return res.status(401).json({ message: "Password is incorrect" });
+    }
+
+    const userId = user._id;
+
+    // Remove the user's chats, messages, notifications and reports together.
+    const conversations = await Conversation.find({
+      participants: userId,
+    }).select("_id");
+    const conversationIds = conversations.map((c) => c._id);
+
+    if (conversationIds.length > 0) {
+      await Message.deleteMany({ conversation: { $in: conversationIds } });
+      await Conversation.deleteMany({ _id: { $in: conversationIds } });
+    }
+
+    await Message.deleteMany({ $or: [{ sender: userId }, { receiver: userId }] });
+    await PushSubscription.deleteMany({ user: userId });
+    await Report.deleteMany({ reporter: userId });
+    await User.updateMany(
+      { blocked: userId },
+      { $pull: { blocked: userId } }
+    );
+    await User.deleteOne({ _id: userId });
+
+    const isProduction = process.env.NODE_ENV === "production";
+    res.clearCookie("nexachat_token", {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+      path: "/",
+    });
+
+    return res.json({ message: "Account deleted" });
+  } catch (err) {
+    console.error("delete account error:", err);
+    return res.status(500).json({ message: "Could not delete the account" });
   }
 });
 

@@ -126,9 +126,9 @@ router.post("/signup", authLimiter, async (req, res) => {
 
     res.cookie(AUTH_COOKIE, token, authCookieOptions());
 
+    // The session lives in the HttpOnly cookie only; never send it to JS.
     return res.status(201).json({
       message: "Signup successful 🎉",
-      token,
       user: toPublicUser(user),
     });
   } catch (err) {
@@ -176,7 +176,6 @@ router.post("/login", loginLimiter, async (req, res) => {
     res.cookie(AUTH_COOKIE, token, authCookieOptions());
 
     return res.json({
-      token,
       user: toPublicUser(user),
     });
   } catch (err) {

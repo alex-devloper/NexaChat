@@ -128,6 +128,10 @@ export default function Settings() {
   const [pwdBusy, setPwdBusy] = useState(false);
   const [pwdNote, setPwdNote] = useState("");
 
+  const [deletePwd, setDeletePwd] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteNote, setDeleteNote] = useState("");
+
   const [dataNote, setDataNote] = useState("");
 
   const [wallpaperBusy, setWallpaperBusy] = useState(false);
@@ -361,6 +365,34 @@ export default function Settings() {
       setPwdNote(message);
     } finally {
       setPwdBusy(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (deleteBusy) return;
+
+    setDeleteNote("");
+
+    if (!deletePwd) {
+      setDeleteNote("Enter your password to delete your account");
+      return;
+    }
+
+    setDeleteBusy(true);
+
+    try {
+      await api.delete("/api/user/account", {
+        data: { password: deletePwd },
+      });
+      clearSession();
+      navigate("/login");
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Could not delete the account";
+      setDeleteNote(message);
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -874,6 +906,41 @@ export default function Settings() {
             </button>
 
             {pwdNote && <div className="settings-note">{pwdNote}</div>}
+          </div>
+
+          <div
+            style={{
+              borderTop: "1px solid var(--border)",
+              marginTop: 14,
+              padding: "16px 0 6px",
+            }}
+          >
+            <div className="settings-row-title">Delete account</div>
+            <div className="settings-row-desc">
+              This removes your profile, chats, messages and photos for good.
+              This cannot be undone.
+            </div>
+
+            <label className="settings-label">Enter your password to confirm</label>
+            <input
+              type="password"
+              className="settings-input"
+              value={deletePwd}
+              autoComplete="current-password"
+              onChange={(e) => setDeletePwd(e.target.value)}
+            />
+
+            <button
+              type="button"
+              className="settings-btn settings-btn-danger"
+              onClick={deleteAccount}
+              disabled={deleteBusy}
+              style={{ marginTop: 12, width: "100%" }}
+            >
+              {deleteBusy ? "Deleting…" : "Delete my account"}
+            </button>
+
+            {deleteNote && <div className="settings-note">{deleteNote}</div>}
           </div>
         </section>
 

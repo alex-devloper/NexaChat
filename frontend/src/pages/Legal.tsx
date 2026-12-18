@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 // Change this one line when the support mailbox changes.
 const SUPPORT_EMAIL = "nexachat.help@gmail.com";
-const UPDATED = "13 December 2026";
+const UPDATED = "18 December 2026";
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -127,7 +127,17 @@ export function Privacy() {
       <h2>Your choices</h2>
       <p>
         You can hide last seen in Settings. You can delete your account and your
-        data by writing to us. We keep data only as long as we need it.
+        data from Settings → Delete account. You can also write to us to ask for
+        deletion. When you delete your account, we remove your profile, chats,
+        messages, photos and notification settings. We keep data only as long as
+        we need it.
+      </p>
+
+      <h2>Reporting abuse</h2>
+      <p>
+        You can block a contact from chat settings. You can also report a contact
+        from chat settings or write to us. We review reports and can remove
+        content or close accounts that break the rules.
       </p>
 
       <h2>Security</h2>
