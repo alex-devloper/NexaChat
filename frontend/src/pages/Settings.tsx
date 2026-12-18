@@ -88,7 +88,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const userData = (() => {
     try {
-      return JSON.parse(sessionStorage.getItem("user") || "{}");
+      return JSON.parse(localStorage.getItem("user") || "{}");
     } catch {
       return {};
     }
@@ -228,7 +228,7 @@ export default function Settings() {
 
       const res = await api.put(`/api/user/update/${userData.id}`, payload);
       const updatedUser = { ...userData, ...res.data.user };
-      sessionStorage.setItem("user", JSON.stringify(updatedUser));
+      localStorage.setItem("user", JSON.stringify(updatedUser));
       localStorage.setItem("user", JSON.stringify(updatedUser));
       setBusinessNote(
         accountType === "business"
@@ -297,7 +297,7 @@ export default function Settings() {
               plan,
             });
             const updatedUser = { ...userData, ...verifyRes.data.user };
-            sessionStorage.setItem("user", JSON.stringify(updatedUser));
+            localStorage.setItem("user", JSON.stringify(updatedUser));
             localStorage.setItem("user", JSON.stringify(updatedUser));
             setBillingNote("Payment successful. Plan activated.");
             const st = await api.get("/api/billing/status");

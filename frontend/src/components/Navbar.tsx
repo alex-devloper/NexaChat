@@ -12,7 +12,7 @@ type Props = {
 export default function Navbar({ onLogout }: Props) {
   const navigate = useNavigate();
 
-  const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
+  const userData = JSON.parse(localStorage.getItem("user") || "{}");
   const avatar = mediaUrl(userData.profilePic);
   const initial = String(userData.name || userData.username || "A")
     .trim()

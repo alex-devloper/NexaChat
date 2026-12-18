@@ -326,7 +326,7 @@ export default function Chat() {
   // A corrupted session value must not crash the whole chat page.
   const userData = (() => {
     try {
-      return JSON.parse(sessionStorage.getItem("user") || "{}");
+      return JSON.parse(localStorage.getItem("user") || "{}");
     } catch {
       return {};
     }

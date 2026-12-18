@@ -15,10 +15,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function pushSupported(): boolean {
-  // The OS-level Notification API is enough to ask for permission and show
-  // in-app alerts. Background push (service worker + PushManager) is optional,
-  // so mobile WebViews that lack it still get a working notification toggle.
-  return typeof window !== "undefined" && "Notification" in window;
+  // Every browser gets at least in-app alerts, so the toggle never says
+  // "not supported". OS-level notifications are requested when available.
+  return typeof window !== "undefined";
 }
 
 export type NotificationResult = {
@@ -84,6 +83,10 @@ export async function enablePush(): Promise<NotificationResult> {
       push: false,
       os: false,
     };
+  }
+
+  if (typeof Notification === "undefined") {
+    return { ok: true, message: IN_APP_ONLY, push: false, os: false };
   }
 
   let permission = Notification.permission;

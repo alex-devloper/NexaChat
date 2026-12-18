@@ -5,7 +5,7 @@ import Navbar from "../components/Navbar";
 import AvatarEditor from "../components/profile/AvatarEditor";
 import Icon from "../components/Icon";
 
-/** Cached user object from sessionStorage plus the fresh copy from the API. */
+/** Cached user object from localStorage plus the fresh copy from the API. */
 type SessionUser = {
   id?: string;
   name?: string;
@@ -28,7 +28,7 @@ type SessionUser = {
 export default function Profile() {
   const [userData, setUserData] = useState<SessionUser>(() => {
     try {
-      return JSON.parse(sessionStorage.getItem("user") || "{}");
+      return JSON.parse(localStorage.getItem("user") || "{}");
     } catch {
       return {};
     }
@@ -88,7 +88,7 @@ export default function Profile() {
           const fresh = res.data?.user;
           if (fresh) {
             setUserData((prev) => ({ ...prev, ...fresh }));
-            sessionStorage.setItem(
+            localStorage.setItem(
               "user",
               JSON.stringify({ ...userData, ...fresh })
             );
@@ -133,7 +133,7 @@ export default function Profile() {
 
       // Never let a full storage quota fail an upload the server already saved.
       try {
-        sessionStorage.setItem("user", JSON.stringify(updatedUser));
+        localStorage.setItem("user", JSON.stringify(updatedUser));
         localStorage.setItem("user", JSON.stringify(updatedUser));
       } catch {
         // Ignore cache write errors.

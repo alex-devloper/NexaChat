@@ -4,7 +4,7 @@ import { avatarDataUrl } from "../lib/avatar";
 import Icon from "../components/Icon";
 
 export default function Profile() {
-  const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
+  const userData = JSON.parse(localStorage.getItem("user") || "{}");
 
   const [name, setName] = useState(userData.name || "");
   const [about, setAbout] = useState(userData.about || "");
@@ -53,7 +53,7 @@ export default function Profile() {
         profilePic: res.data.user.profilePic,
       };
 
-      sessionStorage.setItem("user", JSON.stringify(updatedUser));
+      localStorage.setItem("user", JSON.stringify(updatedUser));
 
       // ✅ update UI
       setProfilePic(res.data.user.profilePic || "");

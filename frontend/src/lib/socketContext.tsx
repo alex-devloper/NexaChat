@@ -20,7 +20,7 @@ function readUser(): {
   profilePic?: string;
 } {
   try {
-    const raw = sessionStorage.getItem("user") || "{}";
+    const raw = localStorage.getItem("user") || "{}";
     return JSON.parse(raw);
   } catch {
     return {};
@@ -28,12 +28,12 @@ function readUser(): {
 }
 
 export function SocketProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string>(() => sessionStorage.getItem("user") || "");
+  const [token, setToken] = useState<string>(() => localStorage.getItem("user") || "");
   const [socket, setSocket] = useState<Socket | null>(null);
 
   // Keep the token in sync with login/logout (and with other tabs).
   useEffect(() => {
-    const refresh = () => setToken(sessionStorage.getItem("user") || "");
+    const refresh = () => setToken(localStorage.getItem("user") || "");
 
     window.addEventListener("nexa:auth", refresh);
     window.addEventListener("storage", refresh);

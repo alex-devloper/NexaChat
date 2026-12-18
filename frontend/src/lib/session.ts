@@ -5,9 +5,6 @@ import { API_URL } from "./api";
  * the same browser: tokens, unread badges and per-chat preferences all go.
  */
 export function clearSession(): void {
-  sessionStorage.removeItem("user");
-  sessionStorage.clear();
-
   localStorage.removeItem("user");
   localStorage.removeItem("unread_counts");
   localStorage.removeItem("nexachat_chat_prefs");

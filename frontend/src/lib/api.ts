@@ -78,7 +78,7 @@ api.interceptors.response.use(
     );
 
     if (status === 401 && !isAuthAttempt) {
-      sessionStorage.removeItem("user");
+      localStorage.removeItem("user");
       localStorage.removeItem("user");
       window.dispatchEvent(new Event("nexa:auth"));
 
