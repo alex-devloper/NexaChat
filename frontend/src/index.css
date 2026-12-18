@@ -4296,3 +4296,72 @@ svg {
     margin-top: -56px;
   }
 }
+
+/* Public profile extras */
+
+.pub-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pub-back {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pub-back:hover {
+  border-color: rgba(23, 185, 120, 0.5);
+  background: var(--surface-2);
+}
+
+.pub-topbar-title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.pub-state {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+
+.pub-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pub-status.is-online {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: rgba(23, 185, 120, 0.3);
+}
+
+.pub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+}

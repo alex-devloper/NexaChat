@@ -65,193 +65,166 @@ export default function PublicProfile() {
       .finally(() => setLoading(false));
   }, [id]);
 
+  const status = user
+    ? user.isOnline
+      ? "Online"
+      : user.lastSeen
+      ? `Last seen ${formatLastSeen(user.lastSeen)}`
+      : ""
+    : "";
+
+  const displayName = user?.name || "User";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "U";
+
   return (
-    <div style={{ padding: 20, maxWidth: 520, margin: "0 auto" }}>
-      <button
-        onClick={() => navigate(-1)}
-        style={{
-          padding: "8px 12px",
-          borderRadius: 10,
-          cursor: "pointer",
-          border: "1px solid var(--border)",
-          background: "var(--bg-card)",
-          marginBottom: 14,
-          fontWeight: 700,
-        }}
-      >
-        Back
-      </button>
+    <div className="prof-page">
+      <div className="pub-topbar">
+        <button
+          type="button"
+          className="pub-back"
+          onClick={() => navigate(-1)}
+          aria-label="Back"
+        >
+          <Icon name="back" size={18} strokeWidth={2} />
+        </button>
+        <span className="pub-topbar-title">Profile</span>
+      </div>
 
-      {loading && <p>Loading...</p>}
+      {loading && <div className="pub-state">Loading...</div>}
 
-      {!loading && !user && <p>User not found</p>}
+      {!loading && !user && <div className="pub-state">User not found</div>}
 
       {!loading && user && (
-        <div
-          style={{
-            border: "1px solid var(--border)",
-            borderRadius: 16,
-            padding: 16,
-            background: "var(--bg-card)",
-          }}
-        >
-          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
-            <div
-              onClick={() => {
-                if (!user.profilePic) return;
-                openPhotoViewer(mediaUrl(user.profilePic), user.name);
-              }}
-              title={user.profilePic ? "View photo" : undefined}
-              style={{
-                width: 92,
-                height: 92,
-                borderRadius: "50%",
-                background: "var(--surface-3)",
-                overflow: "hidden",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                cursor: user.profilePic ? "pointer" : "default",
-              }}
-            >
-              {user.profilePic ? (
-                <img
-                  src={mediaUrl(user.profilePic)}
-                  alt="dp"
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              ) : (
-                <span style={{ fontSize: 40, color: "var(--text-muted)" }}>
-                  <Icon name="user" size={40} strokeWidth={1.2} />
-                </span>
-              )}
-            </div>
+        <>
+          {/* Hero card */}
+          <div className="prof-hero">
+            <div className="prof-hero-banner" />
 
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 900, fontSize: 18 }}>{user.name}</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
-                @{user.username}
-              </div>
-
-              <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>
-                {user.isOnline
-                  ? "Online"
-                  : user.lastSeen
-                  ? `Active ${formatLastSeen(user.lastSeen)}`
-                  : ""}
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{ marginTop: 14, fontSize: 13, color: "var(--text-main)" }}
-          >
-            {user.about ? user.about : "No bio"}
-          </div>
-
-          {(user.isBusiness || user.accountType === "business") && user.businessActive && (
-            <div
-              style={{
-                marginTop: 14,
-                padding: 14,
-                borderRadius: 12,
-                background: "var(--surface-2)",
-                border: "1px solid var(--border)",
-              }}
-            >
+            <div className="prof-avatar-wrap">
               <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  marginBottom: 8,
+                className="prof-avatar"
+                onClick={() => {
+                  if (!user.profilePic) return;
+                  openPhotoViewer(mediaUrl(user.profilePic), user.name);
                 }}
+                title={user.profilePic ? "View photo" : undefined}
+                style={!user.profilePic ? { cursor: "default" } : undefined}
               >
-                <span style={{ fontWeight: 800, fontSize: 15 }}>
-                  {user.businessName || "Business"}
-                </span>
-                <span className="business-badge">Business</span>
-                {user.businessVerified && (
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: "#1b5e20",
-                    }}
-                  >
-                    ✓ Verified
-                  </span>
-                )}
-              </div>
-
-              {user.businessCategory && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--text-muted)",
-                    marginBottom: 6,
-                  }}
-                >
-                  {user.businessCategory}
-                </div>
-              )}
-
-              {user.businessDescription && (
-                <div style={{ fontSize: 13, color: "var(--text-main)", marginBottom: 8 }}>
-                  {user.businessDescription}
-                </div>
-              )}
-
-              <div style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                {user.businessAddress && (
-                  <div>
-                    <span style={{ fontWeight: 700 }}>Address: </span>
-                    {user.businessAddress}
-                  </div>
-                )}
-                {user.businessHours && (
-                  <div>
-                    <span style={{ fontWeight: 700 }}>Hours: </span>
-                    {user.businessHours}
-                  </div>
-                )}
-                {user.businessWebsite && (
-                  <div>
-                    <span style={{ fontWeight: 700 }}>Website: </span>
-                    <a
-                      href={
-                        /^https?:\/\//i.test(user.businessWebsite)
-                          ? user.businessWebsite
-                          : `https://${user.businessWebsite}`
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ color: "var(--primary)" }}
-                    >
-                      {user.businessWebsite}
-                    </a>
-                  </div>
+                {user.profilePic ? (
+                  <img src={mediaUrl(user.profilePic)} alt="dp" />
+                ) : (
+                  <span className="prof-avatar-letter">{initial}</span>
                 )}
               </div>
             </div>
-          )}
 
-          <div
-            style={{
-              marginTop: 16,
-              padding: 12,
-              borderRadius: 12,
-              background: "var(--surface-2)",
-              border: "1px solid var(--border)",
-              fontSize: 13,
-              color: "var(--text-muted)",
-            }}
-          >
-            This is a public profile (view only). You cannot edit another user's
-            profile.
+            <div className="prof-hero-name">{displayName}</div>
+            <div className="prof-hero-username">@{user.username}</div>
+
+            {status && (
+              <div
+                className={`pub-status${user.isOnline ? " is-online" : ""}`}
+              >
+                {user.isOnline && <span className="pub-dot" />}
+                {status}
+              </div>
+            )}
+
+            {user.about && <div className="prof-hero-about">{user.about}</div>}
           </div>
-        </div>
+
+          {/* Info card */}
+          <div className="prof-card">
+            <div className="prof-card-title">About</div>
+
+            <div className="prof-row">
+              <div className="prof-row-icon">
+                <Icon name="user" size={18} strokeWidth={1.6} />
+              </div>
+              <div className="prof-row-body">
+                <div className="prof-row-label">Name</div>
+                <div className="prof-row-value">{displayName}</div>
+              </div>
+            </div>
+
+            <div className="prof-row">
+              <div className="prof-row-icon">
+                <Icon name="contact" size={18} strokeWidth={1.6} />
+              </div>
+              <div className="prof-row-body">
+                <div className="prof-row-label">Username</div>
+                <div className="prof-row-value">@{user.username}</div>
+              </div>
+            </div>
+
+            {user.about && (
+              <div className="prof-row">
+                <div className="prof-row-icon">
+                  <Icon name="chat" size={18} strokeWidth={1.6} />
+                </div>
+                <div className="prof-row-body">
+                  <div className="prof-row-label">Bio</div>
+                  <div className="prof-row-value">{user.about}</div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Business card */}
+          {(user.isBusiness || user.accountType === "business") &&
+            user.businessActive && (
+              <div className="prof-card">
+                <div className="prof-biz-head">
+                  <span className="prof-biz-name">
+                    {user.businessName || "Business"}
+                  </span>
+                  <span className="business-badge">Business</span>
+                  {user.businessVerified && (
+                    <span className="prof-biz-verified">✓ Verified</span>
+                  )}
+                </div>
+                {user.businessCategory && (
+                  <div className="prof-biz-category">
+                    {user.businessCategory}
+                  </div>
+                )}
+                {user.businessDescription && (
+                  <div className="prof-biz-desc">{user.businessDescription}</div>
+                )}
+                <div className="prof-biz-grid">
+                  {user.businessAddress && (
+                    <div>
+                      <span className="prof-biz-key">Address: </span>
+                      {user.businessAddress}
+                    </div>
+                  )}
+                  {user.businessHours && (
+                    <div>
+                      <span className="prof-biz-key">Hours: </span>
+                      {user.businessHours}
+                    </div>
+                  )}
+                  {user.businessWebsite && (
+                    <div>
+                      <span className="prof-biz-key">Website: </span>
+                      <a
+                        href={
+                          /^https?:\/\//i.test(user.businessWebsite)
+                            ? user.businessWebsite
+                            : `https://${user.businessWebsite}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "var(--primary)" }}
+                      >
+                        {user.businessWebsite}
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+        </>
       )}
     </div>
   );
