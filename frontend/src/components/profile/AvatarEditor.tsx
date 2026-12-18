@@ -22,6 +22,7 @@ export default function AvatarEditor({ src, busy, onCancel, onSave }: Props) {
   } | null>(null);
 
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [preparing, setPreparing] = useState(false);
@@ -141,6 +142,7 @@ export default function AvatarEditor({ src, busy, onCancel, onSave }: Props) {
         <div className="dp-editor-stage">
           <div
             className="dp-editor-viewport"
+            style={loadError ? { cursor: "default" } : undefined}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -151,12 +153,14 @@ export default function AvatarEditor({ src, busy, onCancel, onSave }: Props) {
               src={src}
               alt=""
               draggable={false}
-              onLoad={(e) =>
+              onLoad={(e) => {
+                setLoadError(false);
                 setNatural({
                   w: e.currentTarget.naturalWidth,
                   h: e.currentTarget.naturalHeight,
-                })
-              }
+                });
+              }}
+              onError={() => setLoadError(true)}
               style={{
                 position: "absolute",
                 left: "50%",
@@ -187,7 +191,9 @@ export default function AvatarEditor({ src, busy, onCancel, onSave }: Props) {
         </div>
 
         <p className="dp-editor-hint">
-          Drag to move · pinch or use the slider to zoom
+          {loadError
+            ? "Could not open this photo. Choose a JPG or PNG file."
+            : "Drag to move · use the slider to zoom"}
         </p>
       </div>
     </div>

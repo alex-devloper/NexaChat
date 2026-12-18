@@ -103,9 +103,12 @@ export default function Profile() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Save profile (name + about + profilePic)
-  const saveProfile = async (newProfilePic?: string) => {
-    if (!userData?.id) return;
+  // Save profile (name + about + profilePic). Returns true only on success.
+  const saveProfile = async (newProfilePic?: string): Promise<boolean> => {
+    if (!userData?.id) {
+      setMsg("Could not update the profile");
+      return false;
+    }
 
     try {
       setSaving(true);
@@ -115,7 +118,7 @@ export default function Profile() {
         typeof newProfilePic === "string" ? newProfilePic : profilePic;
 
       const res = await api.put(`/api/user/update/${userData.id}`, {
-        name,
+        name: name || userData.name || "User",
         about,
         profilePic: finalProfilePic,
       });
@@ -133,16 +136,20 @@ export default function Profile() {
 
       setProfilePic(res.data.user.profilePic || "");
       setMsg("Profile updated");
+      return true;
     } catch (err) {
       console.log("Save profile error:", err);
-      setMsg("Could not update the profile");
+      const detail = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message;
+      setMsg(detail || "Could not update the profile");
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  // Upload DP
-  const uploadDp = async (file: File) => {
+  // Upload DP. Returns true only when the server saved it.
+  const uploadDp = async (file: File): Promise<boolean> => {
     try {
       setSaving(true);
       setMsg("");
@@ -150,11 +157,15 @@ export default function Profile() {
       // Save a small image inside the profile so a server restart cannot
       // delete it (Render wipes local uploads on every deploy/restart).
       const dataUrl = await avatarDataUrl(file);
-      await saveProfile(dataUrl);
+      const ok = await saveProfile(dataUrl);
+      if (!ok) return false;
+
       setMsg("Profile photo updated");
+      return true;
     } catch (err) {
       console.log("DP upload error:", err);
       setMsg("Could not upload the photo");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -163,9 +174,16 @@ export default function Profile() {
   // Remove DP
   const removeDp = async () => {
     if (saving) return;
+    const prev = profilePic;
     setProfilePic("");
-    await saveProfile("");
-    setMsg("Profile photo removed");
+    const ok = await saveProfile("");
+
+    if (ok) {
+      setMsg("Profile photo removed");
+    } else {
+      // Keep the old photo visible when the server did not save the change.
+      setProfilePic(prev);
+    }
   };
 
   const displayName = name || "User";
@@ -456,8 +474,9 @@ export default function Profile() {
             busy={saving}
             onCancel={clearPending}
             onSave={async (file) => {
-              await uploadDp(file);
+              const ok = await uploadDp(file);
               clearPending();
+              if (!ok) setMsg("Could not upload the photo. Try a smaller JPG or PNG.");
             }}
           />
         )}
