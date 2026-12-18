@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { initNativePush, isNativeApp } from "./nativePush";
 
 /** Turns the VAPID base64 key into the byte array PushManager expects. */
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -47,6 +48,9 @@ const IN_APP_ONLY = "Notifications on (while app is open)";
 
 /** True when this browser already registered background push. */
 export async function pushAlreadyEnabled(): Promise<boolean> {
+  if (isNativeApp()) {
+    return typeof Notification !== "undefined" && Notification.permission === "granted";
+  }
   if (!pushSupported() || Notification.permission !== "granted") return false;
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
 
@@ -76,6 +80,24 @@ export function notificationsAllowed(): boolean {
  * in-app notifications instead of failing outright.
  */
 export async function enablePush(): Promise<NotificationResult> {
+  if (isNativeApp()) {
+    const granted = await initNativePush();
+    if (!granted) {
+      return {
+        ok: false,
+        message: "Notifications blocked. Enable them in phone settings.",
+        push: false,
+        os: false,
+      };
+    }
+    return {
+      ok: true,
+      message: "Notifications turned on",
+      push: true,
+      os: true,
+    };
+  }
+
   if (!pushSupported()) {
     return {
       ok: false,
@@ -151,6 +173,19 @@ export async function enablePush(): Promise<NotificationResult> {
 
 /** Removes this device's subscription (permission itself stays granted). */
 export async function disablePush(): Promise<void> {
+  if (isNativeApp()) {
+    try {
+      const token = localStorage.getItem("nexachat_fcm_token");
+      if (token) {
+        await api.post("/api/push/fcm-unsubscribe", { token });
+      }
+    } catch {
+      // ignore
+    }
+    localStorage.removeItem("nexachat_fcm_token");
+    return;
+  }
+
   if (!pushSupported()) return;
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
 

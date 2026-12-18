@@ -12,18 +12,19 @@ export function isNativeApp(): boolean {
   }
 }
 
-export async function initNativePush(): Promise<void> {
-  if (!isNativeApp() || initialized) return;
-  initialized = true;
+export async function initNativePush(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  if (initialized) return true;
 
   try {
     const perm = await PushNotifications.requestPermissions();
-    if (perm.receive !== "granted") return;
+    if (perm.receive !== "granted") return false;
 
     await PushNotifications.register();
 
     PushNotifications.addListener("registration", async (token) => {
       try {
+        localStorage.setItem("nexachat_fcm_token", token.value);
         await api.post("/api/push/fcm-subscribe", { token: token.value });
       } catch {
         // ignore
@@ -50,5 +51,7 @@ export async function initNativePush(): Promise<void> {
     );
   } catch (err) {
     console.error("Native push init failed:", err);
+    return false;
   }
+  return true;
 }
