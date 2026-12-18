@@ -103,11 +103,12 @@ export default function Profile() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Save profile (name + about + profilePic). Returns true only on success.
-  const saveProfile = async (newProfilePic?: string): Promise<boolean> => {
+  // Save profile (name + about + profilePic). Empty string means success;
+  // otherwise the returned text is the reason that will be shown to the user.
+  const saveProfile = async (newProfilePic?: string): Promise<string> => {
     if (!userData?.id) {
       setMsg("Could not update the profile");
-      return false;
+      return "Could not update the profile (session missing user id)";
     }
 
     try {
@@ -130,26 +131,37 @@ export default function Profile() {
         profilePic: res.data.user.profilePic,
       };
 
-      sessionStorage.setItem("user", JSON.stringify(updatedUser));
-      localStorage.setItem("user", JSON.stringify(updatedUser));
+      // Never let a full storage quota fail an upload the server already saved.
+      try {
+        sessionStorage.setItem("user", JSON.stringify(updatedUser));
+        localStorage.setItem("user", JSON.stringify(updatedUser));
+      } catch {
+        // Ignore cache write errors.
+      }
       setUserData(updatedUser);
 
       setProfilePic(res.data.user.profilePic || "");
       setMsg("Profile updated");
-      return true;
+      return "";
     } catch (err) {
       console.log("Save profile error:", err);
-      const detail = (err as { response?: { data?: { message?: string } } })
-        ?.response?.data?.message;
-      setMsg(detail || "Could not update the profile");
-      return false;
+      const response = (err as {
+        response?: { status?: number; data?: { message?: string } };
+      })?.response;
+      const detail = response?.data?.message;
+      const reason = detail
+        ? `${detail}${response?.status ? ` (${response.status})` : ""}`
+        : (err as Error)?.message || "Could not update the profile";
+      setMsg(reason);
+      return reason;
     } finally {
       setSaving(false);
     }
   };
 
-  // Upload DP. Returns true only when the server saved it.
-  const uploadDp = async (file: File): Promise<boolean> => {
+  // Upload DP. Empty string means success; otherwise the returned text is
+  // the real reason, so the user can report it when something goes wrong.
+  const uploadDp = async (file: File): Promise<string> => {
     try {
       setSaving(true);
       setMsg("");
@@ -157,15 +169,18 @@ export default function Profile() {
       // Save a small image inside the profile so a server restart cannot
       // delete it (Render wipes local uploads on every deploy/restart).
       const dataUrl = await avatarDataUrl(file);
-      const ok = await saveProfile(dataUrl);
-      if (!ok) return false;
+      const error = await saveProfile(dataUrl);
+      if (error) return error;
 
       setMsg("Profile photo updated");
-      return true;
+      return "";
     } catch (err) {
       console.log("DP upload error:", err);
-      setMsg("Could not upload the photo");
-      return false;
+      const reason = `Could not upload the photo: ${
+        (err as Error)?.message || "unknown error"
+      }`;
+      setMsg(reason);
+      return reason;
     } finally {
       setSaving(false);
     }
@@ -176,9 +191,9 @@ export default function Profile() {
     if (saving) return;
     const prev = profilePic;
     setProfilePic("");
-    const ok = await saveProfile("");
+    const error = await saveProfile("");
 
-    if (ok) {
+    if (!error) {
       setMsg("Profile photo removed");
     } else {
       // Keep the old photo visible when the server did not save the change.
@@ -474,9 +489,9 @@ export default function Profile() {
             busy={saving}
             onCancel={clearPending}
             onSave={async (file) => {
-              const ok = await uploadDp(file);
+              const error = await uploadDp(file);
               clearPending();
-              if (!ok) setMsg("Could not upload the photo. Try a smaller JPG or PNG.");
+              if (error) setMsg(error);
             }}
           />
         )}
