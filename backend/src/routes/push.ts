@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 
 import PushSubscription from "../models/PushSubscription";
+import FcmToken from "../models/FcmToken";
 import { requireAuth } from "../middleware/auth";
 import { pushLimiter } from "../middleware/rateLimit";
 import { getVapidPublicKey, pushIsConfigured } from "../lib/push";
@@ -84,6 +85,47 @@ router.post("/unsubscribe", requireAuth, pushLimiter, async (req, res) => {
   } catch (err) {
     console.error("push unsubscribe error:", err);
     return res.status(500).json({ message: "Could not remove subscription" });
+  }
+});
+
+/** POST /api/push/fcm-subscribe — store this device's FCM token (native APK). */
+router.post("/fcm-subscribe", requireAuth, pushLimiter, async (req, res) => {
+  try {
+    const token = cleanString(req.body?.token, 500);
+    if (!token) {
+      return res.status(400).json({ message: "FCM token required" });
+    }
+
+    await FcmToken.findOneAndUpdate(
+      { token },
+      {
+        token,
+        user: new mongoose.Types.ObjectId(req.userId),
+        userAgent: cleanString(req.headers["user-agent"] || "", 200),
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    return res.status(201).json({ ok: true });
+  } catch (err) {
+    console.error("fcm subscribe error:", err);
+    return res.status(500).json({ message: "Could not save FCM token" });
+  }
+});
+
+/** POST /api/push/fcm-unsubscribe — remove this device's FCM token. */
+router.post("/fcm-unsubscribe", requireAuth, pushLimiter, async (req, res) => {
+  try {
+    const token = cleanString(req.body?.token, 500);
+    if (!token) {
+      return res.status(400).json({ message: "FCM token required" });
+    }
+
+    await FcmToken.deleteOne({ token, user: req.userId });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("fcm unsubscribe error:", err);
+    return res.status(500).json({ message: "Could not remove FCM token" });
   }
 });
 
