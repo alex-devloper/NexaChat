@@ -1,12 +1,15 @@
+import { disableNativePush, initNativePush, isNativeApp } from "./nativePush";
+
 export type NotificationResult = {
   ok: boolean;
   message: string;
   push: boolean;
-  /** true when the browser allows OS-level notifications */
+  /** true when the device allows OS-level notifications */
   os: boolean;
 };
 
 const ALERTS_KEY = "nexachat_alerts";
+const FCM_TOKEN_KEY = "nexachat_fcm_token";
 
 export function pushSupported(): boolean {
   return typeof window !== "undefined";
@@ -20,11 +23,36 @@ export function notificationsAllowed(): boolean {
 }
 
 export async function pushAlreadyEnabled(): Promise<boolean> {
+  if (isNativeApp()) {
+    return !!localStorage.getItem(FCM_TOKEN_KEY);
+  }
   return localStorage.getItem(ALERTS_KEY) === "1";
 }
 
-/** In-app alerts only: shown as a banner while NexaChat is open. */
+/**
+ * Alerts on. On the native APK this registers the device for background push
+ * (system banner + tone even when the app is closed or in the background).
+ */
 export async function enablePush(): Promise<NotificationResult> {
+  if (isNativeApp()) {
+    const granted = await initNativePush();
+    if (!granted) {
+      return {
+        ok: false,
+        message: "Notifications blocked. Allow them in phone settings.",
+        push: false,
+        os: false,
+      };
+    }
+    localStorage.setItem(ALERTS_KEY, "1");
+    return {
+      ok: true,
+      message: "Background notifications turned on",
+      push: true,
+      os: true,
+    };
+  }
+
   localStorage.setItem(ALERTS_KEY, "1");
   return {
     ok: true,
@@ -35,5 +63,8 @@ export async function enablePush(): Promise<NotificationResult> {
 }
 
 export async function disablePush(): Promise<void> {
+  if (isNativeApp()) {
+    await disableNativePush();
+  }
   localStorage.removeItem(ALERTS_KEY);
 }

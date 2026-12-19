@@ -7,6 +7,7 @@ import { api, mediaUrl } from "../lib/api";
 import { fileToWallpaper } from "../lib/image";
 import { resetSettings, useSettings } from "../lib/settings";
 import { clearSession } from "../lib/session";
+import { disablePush, enablePush, pushAlreadyEnabled } from "../lib/push";
 import type { Wallpaper } from "../lib/settings";
 
 /** Shape of GET /api/billing/status. */
@@ -132,7 +133,29 @@ export default function Settings() {
   const [wallpaperBusy, setWallpaperBusy] = useState(false);
   const [wallpaperNote, setWallpaperNote] = useState("");
 
+  const [pushOn, setPushOn] = useState(false);
+  const [pushNote, setPushNote] = useState("");
+
   const avatar = mediaUrl(userData.profilePic);
+
+  useEffect(() => {
+    void pushAlreadyEnabled().then(setPushOn);
+  }, []);
+
+  const toggleBackgroundPush = async (value: boolean) => {
+    setPushNote("");
+
+    if (value) {
+      const result = await enablePush();
+      setPushOn(result.ok);
+      if (!result.ok) setPushNote(result.message);
+      return;
+    }
+
+    await disablePush();
+    setPushOn(false);
+    setPushNote("Background notifications turned off");
+  };
 
   useEffect(() => {
     if (!userData?.id) return;
@@ -781,6 +804,15 @@ export default function Settings() {
         {/* Notifications */}
         <section className="settings-card">
           <h3>Notifications</h3>
+
+          <Toggle
+            on={pushOn}
+            onChange={(value) => void toggleBackgroundPush(value)}
+            label="Background notifications"
+            description="Banner and tone when the app is closed or in the background"
+          />
+
+          {pushNote && <div className="settings-note">{pushNote}</div>}
 
           <Toggle
             on={settings.messageTone}

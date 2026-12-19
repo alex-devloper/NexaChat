@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 
 import { getJwtSecret } from "../config/env";
 import { sendPushToUser } from "../lib/push";
+import { sendFcmToUser } from "../lib/fcm";
 import { cleanString, isSafeMediaUrl, LIMITS } from "../utils/validate";
 import User from "../models/User";
 import Conversation from "../models/Conversation";
@@ -484,7 +485,7 @@ export function initSocket(server: HttpServer) {
           // Send a system notification whenever the receiver is not actively
           // looking at the app (offline or app in background).
           if (!isUserForeground(receiverId)) {
-            void sendPushToUser(receiverId, {
+            const pushPayload = {
               title: sender?.name || "New message",
               body: text.startsWith("[file-")
                 ? "Sent you an attachment"
@@ -496,7 +497,9 @@ export function initSocket(server: HttpServer) {
               url: `/chat?user=${senderId}`,
               tag: `chat-${senderId}`,
               icon: absoluteMediaUrl(sender?.profilePic),
-            }).catch(() => {});
+            };
+            void sendPushToUser(receiverId, pushPayload).catch(() => {});
+            void sendFcmToUser(receiverId, pushPayload).catch(() => {});
           }
         } catch (err) {
           console.error("privateMessage error:", err);
@@ -961,13 +964,17 @@ export function initSocket(server: HttpServer) {
 
           // Always push: the receiver may be backgrounded, on another page,
           // or on a device whose socket dropped.
-          void sendPushToUser(toUserId, {
+          const callPush = {
             title: `Incoming ${call.callType} call`,
             body: `${call.callerName} is calling you`,
             url: `/chat?user=${userId}`,
             tag: `call-${callId}`,
             icon: absoluteMediaUrl(call.callerPic),
-          }).catch(() => {});
+          };
+          void sendPushToUser(toUserId, callPush).catch(() => {});
+          if (!isUserForeground(toUserId)) {
+            void sendFcmToUser(toUserId, callPush).catch(() => {});
+          }
         } catch (err) {
           console.error("callUser error:", err);
           socket.emit("callFailed", {

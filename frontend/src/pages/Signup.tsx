@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { api } from "../lib/api";
+import { initNativePush } from "../lib/nativePush";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -68,6 +69,8 @@ export default function Signup() {
       });
 
       localStorage.setItem("user", JSON.stringify(res.data.user));
+
+      void initNativePush();
 
       window.dispatchEvent(new Event("nexa:auth"));
 

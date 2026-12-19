@@ -1998,9 +1998,9 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     window.setTimeout(() => dismissToast(id), 6000);
   };
 
-  const toggleNotifications = () => {
+  const toggleNotifications = async () => {
     if (notifEnabled) {
-      void disablePush();
+      await disablePush();
       setNotifEnabled(false);
       localStorage.removeItem(ALERTS_KEY);
       saveSettings({ messageTone: false });
@@ -2008,11 +2008,16 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       return;
     }
 
-    void enablePush();
+    const result = await enablePush();
+    if (!result.ok) {
+      pushToast(result.message);
+      return;
+    }
+
     setNotifEnabled(true);
     localStorage.setItem(ALERTS_KEY, "1");
     saveSettings({ messageTone: true });
-    pushToast("Alerts turned on");
+    pushToast(result.message);
   };
 
   const startCall = (callMode: CallMode) => {

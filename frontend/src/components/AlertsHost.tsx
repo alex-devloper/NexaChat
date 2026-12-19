@@ -7,6 +7,7 @@ import NotificationBanner from "./NotificationBanner";
 import type { CallMode } from "./chat/CallOverlay";
 import { useSocket } from "../lib/socketContext";
 import { notificationsAllowed } from "../lib/push";
+import { isNativeApp } from "../lib/nativePush";
 import { getSettings } from "../lib/settings";
 import { getChatPrefs } from "../lib/chatPrefs";
 import { mediaUrl } from "../lib/api";
@@ -255,7 +256,9 @@ export default function AlertsHost() {
       const muted = !!getChatPrefs(senderId).muted;
       const body = prefs.messagePreview ? preview : "New message";
 
-      if (prefs.messageTone && !muted) {
+      // On the native APK, FCM plays the system tone while the app is hidden,
+      // so skip the WebView beep there to avoid a double sound.
+      if (prefs.messageTone && !muted && !(document.hidden && isNativeApp())) {
         playBeep();
       }
 
