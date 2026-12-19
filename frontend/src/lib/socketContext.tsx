@@ -58,6 +58,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       auth: {},
     });
 
+    const sendAppState = () => {
+      s.emit("setAppState", {
+        foreground: document.visibilityState === "visible",
+      });
+    };
+
+    const onVisibility = () => sendAppState();
+
     const announce = () => {
       const user = readUser();
       if (!user?.id) return;
@@ -68,11 +76,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         username: user.username,
         profilePic: user.profilePic,
       });
+      sendAppState();
     };
 
     // Re-announce on every reconnect so the user does not stay "offline".
     s.on("connect", announce);
     if (s.connected) announce();
+
+    document.addEventListener("visibilitychange", onVisibility);
 
     if (import.meta.env.DEV) {
       // Handy for debugging a bad connection from the console.
@@ -85,6 +96,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     setSocket(s);
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       s.off("connect", announce);
       setSocket(null);
       s.disconnect();

@@ -20,6 +20,25 @@ type OnlineUser = {
 
 const onlineUsers = new Map<string, OnlineUser>();
 
+// Tracks which sockets currently have the app in the foreground, so a
+// backgrounded app still gets a system notification.
+const foregroundSockets = new Map<string, Set<string>>();
+
+const isUserForeground = (userId: string) =>
+  (foregroundSockets.get(userId)?.size || 0) > 0;
+
+const setSocketForeground = (
+  userId: string,
+  socketId: string,
+  foreground: boolean
+) => {
+  const set = foregroundSockets.get(userId) || new Set<string>();
+  if (foreground) set.add(socketId);
+  else set.delete(socketId);
+  if (set.size === 0) foregroundSockets.delete(userId);
+  else foregroundSockets.set(userId, set);
+};
+
 const userRoom = (userId: string) => `user:${userId}`;
 
 const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
@@ -338,6 +357,10 @@ export function initSocket(server: HttpServer) {
       }
     });
 
+    socket.on("setAppState", (payload: { foreground?: boolean }) => {
+      setSocketForeground(userId, socket.id, !!payload?.foreground);
+    });
+
     socket.on(
       "privateMessage",
       async (payload: {
@@ -457,8 +480,11 @@ export function initSocket(server: HttpServer) {
             io.to(userRoom(senderId)).emit("messageDelivered", {
               messageId: message._id.toString(),
             });
-          } else {
-            // Receiver has no open socket: send a browser push notification.
+          }
+
+          // Send a system notification whenever the receiver is not actively
+          // looking at the app (offline or app in background).
+          if (!isUserForeground(receiverId)) {
             void sendPushToUser(receiverId, {
               title: sender?.name || "New message",
               body: text.startsWith("[file-")
@@ -1048,6 +1074,7 @@ export function initSocket(server: HttpServer) {
         }
 
         onlineUsers.delete(userId);
+        setSocketForeground(userId, socket.id, false);
 
         await User.findByIdAndUpdate(userId, {
           isOnline: false,
