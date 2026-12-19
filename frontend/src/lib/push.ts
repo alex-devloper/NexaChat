@@ -46,6 +46,14 @@ async function getRegistration(): Promise<ServiceWorkerRegistration | null> {
 
 const IN_APP_ONLY = "Notifications on (while app is open)";
 
+function debugPlatform(): string {
+  const win = window as any;
+  const cap = win.Capacitor;
+  const platform = cap?.getPlatform ? cap.getPlatform() : "none";
+  const headers = cap?.PluginHeaders?.map((h: any) => h.name)?.join(",") || "";
+  return `platform=${platform};bridge=${typeof win.androidBridge};plugins=${headers}`;
+}
+
 /** True when this browser already registered background push. */
 export async function pushAlreadyEnabled(): Promise<boolean> {
   if (isNativeApp()) {
@@ -135,16 +143,16 @@ export async function enablePush(): Promise<NotificationResult> {
   try {
     const registration = await getRegistration();
     if (!registration) {
-      return { ok: true, message: IN_APP_ONLY, push: false, os: true };
+      return { ok: true, message: `${IN_APP_ONLY} [${debugPlatform()}]`, push: false, os: true };
     }
 
     if (!("PushManager" in window)) {
-      return { ok: true, message: IN_APP_ONLY, push: false, os: true };
+      return { ok: true, message: `${IN_APP_ONLY} [${debugPlatform()}]`, push: false, os: true };
     }
 
     const { data } = await api.get("/api/push/public-key");
     if (!data?.enabled || !data.publicKey) {
-      return { ok: true, message: IN_APP_ONLY, push: false, os: true };
+      return { ok: true, message: `${IN_APP_ONLY} [${debugPlatform()}]`, push: false, os: true };
     }
 
     let subscription = await registration.pushManager.getSubscription();
@@ -167,7 +175,7 @@ export async function enablePush(): Promise<NotificationResult> {
   } catch (err) {
     // Some browsers (and this preview window) have no push service at all.
     console.error("Push registration failed:", err);
-    return { ok: true, message: IN_APP_ONLY, push: false, os: true };
+    return { ok: true, message: `${IN_APP_ONLY} [${debugPlatform()}]`, push: false, os: true };
   }
 }
 
