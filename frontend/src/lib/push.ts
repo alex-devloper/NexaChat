@@ -1,4 +1,9 @@
-import { disableNativePush, initNativePush, isNativeApp } from "./nativePush";
+import {
+  disableNativePush,
+  initNativePush,
+  isNativeApp,
+  openNotificationSettings,
+} from "./nativePush";
 
 export type NotificationResult = {
   ok: boolean;
@@ -37,9 +42,11 @@ export async function enablePush(): Promise<NotificationResult> {
   if (isNativeApp()) {
     const granted = await initNativePush();
     if (!granted) {
+      // Permission is off or was denied before, so open the phone settings page.
+      openNotificationSettings();
       return {
         ok: false,
-        message: "Notifications blocked. Allow them in phone settings.",
+        message: "Notifications are off. Turn them on for NexaChat in phone settings.",
         push: false,
         os: false,
       };

@@ -87,6 +87,18 @@ export async function initNativePush(): Promise<boolean> {
   return true;
 }
 
+/** Open the phone's notification settings page for this app. */
+export function openNotificationSettings(): void {
+  try {
+    const native = (window as any).NexaChatNative;
+    if (native && typeof native.openNotificationSettings === "function") {
+      native.openNotificationSettings();
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export async function disableNativePush(): Promise<void> {
   if (!isNativeApp()) return;
 
