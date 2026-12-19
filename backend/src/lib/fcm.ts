@@ -65,13 +65,17 @@ export async function sendFcmToUser(
         body: payload.body,
       },
       data: {
+        title: payload.title,
+        body: payload.body,
         url: payload.url || "/",
         tag: payload.tag || "",
       },
       android: {
         priority: "high",
         notification: {
+          channelId: "nexachat_messages_high_v2",
           sound: "default",
+          visibility: "public",
         },
       },
       webpush: payload.icon
