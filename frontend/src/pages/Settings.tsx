@@ -5,7 +5,6 @@ import Navbar from "../components/Navbar";
 import Icon from "../components/Icon";
 import { api, mediaUrl } from "../lib/api";
 import { fileToWallpaper } from "../lib/image";
-import { disablePush, enablePush, pushAlreadyEnabled } from "../lib/push";
 import { resetSettings, useSettings } from "../lib/settings";
 import { clearSession } from "../lib/session";
 import type { Wallpaper } from "../lib/settings";
@@ -99,10 +98,6 @@ export default function Settings() {
   const [privacyBusy, setPrivacyBusy] = useState(false);
   const [privacyNote, setPrivacyNote] = useState("");
 
-  const [pushOn, setPushOn] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushNote, setPushNote] = useState("");
-
   const [accountType, setAccountType] = useState(
     userData?.accountType || "personal"
   );
@@ -165,9 +160,6 @@ export default function Settings() {
       .then((res) => setPlanStatus(res.data))
       .catch(() => setPlanStatus(null));
 
-    pushAlreadyEnabled()
-      .then(setPushOn)
-      .catch(() => setPushOn(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -187,30 +179,6 @@ export default function Settings() {
       setPrivacyNote("Could not save this setting");
     } finally {
       setPrivacyBusy(false);
-    }
-  };
-
-  const togglePush = async () => {
-    if (pushBusy) return;
-
-    setPushBusy(true);
-    setPushNote("");
-
-    try {
-      if (pushOn) {
-        await disablePush();
-        setPushOn(false);
-        setPushNote("Notifications turned off");
-      } else {
-        const result = await enablePush();
-        setPushOn(result.push);
-        setPushNote(result.message);
-        localStorage.setItem("nexachat_alerts", "1");
-      }
-    } catch {
-      setPushNote("Could not change notification settings");
-    } finally {
-      setPushBusy(false);
     }
   };
 
@@ -839,28 +807,6 @@ export default function Settings() {
             }
           />
 
-          <div className="settings-row">
-            <div>
-              <div className="settings-row-title">Browser notifications</div>
-              <div className="settings-row-desc">
-                {pushOn
-                  ? "On — you get alerts even when the tab is closed"
-                  : "Off — alerts only while NexaChat is open"}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="settings-btn"
-              onClick={togglePush}
-              disabled={pushBusy}
-              style={{ background: pushOn ? "#ef4444" : "#0f9d58" }}
-            >
-              {pushBusy ? "Please wait…" : pushOn ? "Turn off" : "Turn on"}
-            </button>
-          </div>
-
-          {pushNote && <div className="settings-note">{pushNote}</div>}
         </section>
 
         {/* Security */}

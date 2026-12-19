@@ -10,6 +10,7 @@ import CallOverlay from "../components/chat/CallOverlay";
 import type { CallMode } from "../components/chat/CallOverlay";
 import Navbar from "../components/Navbar";
 import Icon from "../components/Icon";
+import NotificationBanner from "../components/NotificationBanner";
 import { disablePush, enablePush } from "../lib/push";
 import { openPhotoViewer } from "../lib/photoViewer";
 import { downloadMediaFile } from "../lib/download";
@@ -346,8 +347,15 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const [message, setMessage] = useState("");
   const [chatMessages, setChatMessages] = useState<Msg[]>([]);
   const [notifications, setNotifications] = useState<
-  { id: number; text: string }[]
->([]);
+    {
+      id: number;
+      text: string;
+      name?: string;
+      avatar?: string;
+      userId?: string;
+      time?: string;
+    }[]
+  >([]);
 
   // ✅ ONLINE / LAST SEEN STATES
   const [lastSeen, setLastSeen] = useState<string | null>(null);
@@ -908,7 +916,20 @@ if (!isCurrentChat) {
 
         // pushToast removes the card after a few seconds; a raw entry would stay
         // on screen forever.
-        pushToast(`New message from ${data.senderName || "User"}`);
+        const raw = String(data.message || "");
+        const preview = raw.startsWith("[file-")
+          ? "Sent you an attachment"
+          : raw.startsWith("[contact]")
+          ? "Shared a contact"
+          : raw.startsWith("[location]")
+          ? "Shared a location"
+          : raw.slice(0, 120);
+        pushToast({
+          name: data.senderName || "User",
+          text: preview,
+          avatar: getFullDP(data.senderProfilePic),
+          userId: senderId,
+        });
       }
 
       if (isCurrentChat) {
@@ -1960,29 +1981,38 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     return "";
   };
 
-  const pushToast = (text: string) => {
-    const id = Date.now() + Math.random();
-    setNotifications((prev) => [...prev, { id, text }]);
-    window.setTimeout(() => {
-      setNotifications((prev) => prev.filter((n) => n.id !== id));
-    }, 4000);
+  const dismissToast = (id: number) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
-  const toggleNotifications = async () => {
+  const pushToast = (
+    input: string | { name?: string; text: string; avatar?: string; userId?: string }
+  ) => {
+    const id = Date.now() + Math.random();
+    const time = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const data = typeof input === "string" ? { text: input } : input;
+    setNotifications((prev) => [...prev, { id, time, ...data }]);
+    window.setTimeout(() => dismissToast(id), 6000);
+  };
+
+  const toggleNotifications = () => {
     if (notifEnabled) {
-      await disablePush();
+      void disablePush();
       setNotifEnabled(false);
       localStorage.removeItem(ALERTS_KEY);
       saveSettings({ messageTone: false });
-      pushToast("Notifications turned off");
+      pushToast("Alerts turned off");
       return;
     }
 
-    const res = await enablePush();
-    setNotifEnabled(res.ok);
-    if (res.ok) localStorage.setItem(ALERTS_KEY, "1");
+    void enablePush();
+    setNotifEnabled(true);
+    localStorage.setItem(ALERTS_KEY, "1");
     saveSettings({ messageTone: true });
-    pushToast(res.message);
+    pushToast("Alerts turned on");
   };
 
   const startCall = (callMode: CallMode) => {
@@ -2016,32 +2046,29 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
   return (
     <>
-    {/* 🔔 NOTIFICATION POPUP */}
-<div
-  style={{
-    position: "fixed",
-    top: 20,
-    right: 20,
-    zIndex: 9999,
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
-  }}
->
-  {notifications.map((n) => (
-    <div
-      key={n.id}
-      style={{
-        background: "#222",
-        color: "#fff",
-        padding: "10px 14px",
-        borderRadius: 10,
-      }}
-    >
-      {n.text}
-    </div>
-  ))}
-</div>
+      {/* In-app alerts */}
+      <div className="nx-notice-stack">
+        {notifications.map((n) =>
+          n.name ? (
+            <NotificationBanner
+              key={n.id}
+              name={n.name}
+              text={n.text}
+              avatar={n.avatar}
+              time={n.time || ""}
+              onClick={() => {
+                dismissToast(n.id);
+                if (n.userId) navigate(`/chat?user=${n.userId}`);
+              }}
+              onClose={() => dismissToast(n.id)}
+            />
+          ) : (
+            <div key={n.id} className="nx-status-toast">
+              {n.text}
+            </div>
+          )
+        )}
+      </div>
       {/* ✅✅✅ NAVBAR ADDED (only change) */}
      <Navbar
   onLogout={() => {
@@ -2068,8 +2095,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
               data-on={notifEnabled}
               title={
                 notifEnabled
-                  ? "Turn off browser notifications"
-                  : "Turn on browser notifications"
+                  ? "Turn off alerts"
+                  : "Turn on alerts"
               }
             >
               <Icon name={notifEnabled ? "bell" : "bellOff"} size={14} />

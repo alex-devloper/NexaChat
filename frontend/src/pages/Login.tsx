@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { api } from "../lib/api";
-import { initNativePush } from "../lib/nativePush";
 import { useNavigate, Link } from "react-router-dom";
 
 export default function Login() {
@@ -31,8 +30,6 @@ export default function Login() {
       });
 
       localStorage.setItem("user", JSON.stringify(res.data.user));
-
-      void initNativePush();
 
       // Let the shared socket connect before the chat page mounts.
       window.dispatchEvent(new Event("nexa:auth"));

@@ -5,7 +5,6 @@ import mongoose from "mongoose";
 
 import { getJwtSecret } from "../config/env";
 import { sendPushToUser } from "../lib/push";
-import { sendFcmToUser } from "../lib/fcm";
 import { cleanString, isSafeMediaUrl, LIMITS } from "../utils/validate";
 import User from "../models/User";
 import Conversation from "../models/Conversation";
@@ -486,19 +485,6 @@ export function initSocket(server: HttpServer) {
           // looking at the app (offline or app in background).
           if (!isUserForeground(receiverId)) {
             void sendPushToUser(receiverId, {
-              title: sender?.name || "New message",
-              body: text.startsWith("[file-")
-                ? "Sent you an attachment"
-                : text.startsWith("[contact]")
-                ? "Shared a contact"
-                : text.startsWith("[location]")
-                ? "Shared a location"
-                : text.slice(0, 120),
-              url: `/chat?user=${senderId}`,
-              tag: `chat-${senderId}`,
-              icon: absoluteMediaUrl(sender?.profilePic),
-            }).catch(() => {});
-            void sendFcmToUser(receiverId, {
               title: sender?.name || "New message",
               body: text.startsWith("[file-")
                 ? "Sent you an attachment"

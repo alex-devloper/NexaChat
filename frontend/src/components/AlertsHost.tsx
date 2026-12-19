@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import CallOverlay from "./chat/CallOverlay";
 import Icon from "./Icon";
+import NotificationBanner from "./NotificationBanner";
 import type { CallMode } from "./chat/CallOverlay";
 import { useSocket } from "../lib/socketContext";
 import { notificationsAllowed } from "../lib/push";
@@ -400,43 +401,21 @@ export default function AlertsHost() {
         </div>
       )}
 
-      {/* Message notifications (WhatsApp desktop style) */}
-      <div className="wa-toasts">
+      {/* In-app message banners */}
+      <div className="nx-notice-stack">
         {toasts.map((t) => (
-          <div
+          <NotificationBanner
             key={t.id}
-            className="wa-toast"
+            name={t.name}
+            text={t.text}
+            avatar={t.avatar}
+            time={t.time}
             onClick={() => {
               dismiss(t.id);
               navigate(`/chat?user=${t.userId}`);
             }}
-            role="button"
-            tabIndex={0}
-          >
-            <div className="wa-toast-avatar">
-              {t.avatar ? <img src={t.avatar} alt="" /> : <Icon name="user" size={18} />}
-            </div>
-
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="wa-toast-top">
-                <span className="wa-toast-name">{t.name}</span>
-                <span className="wa-toast-time">{t.time}</span>
-              </div>
-              <div className="wa-toast-text">{t.text}</div>
-            </div>
-
-            <button
-              className="wa-toast-close"
-              onClick={(e) => {
-                e.stopPropagation();
-                dismiss(t.id);
-              }}
-              title="Dismiss"
-              aria-label="Dismiss"
-            >
-              <Icon name="close" size={14} />
-            </button>
-          </div>
+            onClose={() => dismiss(t.id)}
+          />
         ))}
       </div>
 
