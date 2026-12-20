@@ -58,12 +58,11 @@ export async function sendFcmToUser(
   const tokenList = tokens.map((t) => t.token);
 
   try {
+    // WhatsApp-style: always send a data-only message. The Android app then
+    // builds the notification itself, with the right channel and sound, both in
+    // the background and when the app is closed.
     const result = await getMessaging().sendEachForMulticast({
       tokens: tokenList,
-      notification: {
-        title: payload.title,
-        body: payload.body,
-      },
       data: {
         title: payload.title,
         body: payload.body,
@@ -72,15 +71,16 @@ export async function sendFcmToUser(
       },
       android: {
         priority: "high",
+        ttl: 24 * 60 * 60 * 1000,
+      },
+      webpush: {
+        headers: { Urgency: "high" },
         notification: {
-          channelId: "nexachat_messages_high_v2",
-          sound: "default",
-          visibility: "public",
+          title: payload.title,
+          body: payload.body,
+          ...(payload.icon ? { icon: payload.icon } : {}),
         },
       },
-      webpush: payload.icon
-        ? { notification: { icon: payload.icon } }
-        : undefined,
     });
 
     result.responses.forEach((resp, idx) => {

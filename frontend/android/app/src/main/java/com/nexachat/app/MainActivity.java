@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     private static final int NOTIFICATION_PERMISSION_REQUEST = 101;
     private static final String PREFS = "nexachat_prefs";
     private static final String KEY_FCM_TOKEN = "fcm_token";
+    private static final String KEY_PENDING_URL = "pending_url";
 
     private void refreshFcmToken() {
         try {
@@ -37,13 +38,63 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Remember the chat link from a tapped notification until the app reads it. */
+    private void handleOpenIntent(Intent intent) {
+        if (intent == null) return;
+        String url = intent.getStringExtra("url");
+        if (url != null && !url.isEmpty()) {
+            getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_PENDING_URL, url)
+                .apply();
+            intent.removeExtra("url");
+        }
+    }
+
+    private void dispatchOpenUrlEvent() {
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().post(() ->
+                    getBridge().getWebView().evaluateJavascript(
+                        "window.dispatchEvent(new Event('nexa:open-url'))",
+                        null
+                    )
+                );
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenIntent(intent);
+        dispatchOpenUrlEvent();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        NexaChatApp.isForeground = true;
+    }
+
+    @Override
+    public void onPause() {
+        NexaChatApp.isForeground = false;
+        super.onPause();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        handleOpenIntent(getIntent());
         refreshFcmToken();
 
-        // Let the web app read the latest FCM token and open notification settings.
+        // Let the web app read the latest FCM token, open notification settings
+        // and open the chat when the user taps a notification.
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -77,10 +128,18 @@ public class MainActivity extends BridgeActivity {
                     return getSharedPreferences(PREFS, MODE_PRIVATE)
                         .getString(KEY_FCM_TOKEN, "");
                 }
-
                 @JavascriptInterface
                 public void refreshFcmToken() {
                     MainActivity.this.refreshFcmToken();
+                }
+                @JavascriptInterface
+                public String consumePendingUrl() {
+                    SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    String url = prefs.getString(KEY_PENDING_URL, "");
+                    if (url != null && !url.isEmpty()) {
+                        prefs.edit().remove(KEY_PENDING_URL).apply();
+                    }
+                    return url != null ? url : "";
                 }
             }, "NexaChatNative");
         }

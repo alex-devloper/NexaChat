@@ -4,6 +4,9 @@ import android.app.Application;
 
 public class NexaChatApp extends Application {
 
+    /** True while the chat app is open on the screen. */
+    public static volatile boolean isForeground = false;
+
     @Override
     public void onCreate() {
         super.onCreate();

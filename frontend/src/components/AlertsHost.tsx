@@ -208,6 +208,37 @@ export default function AlertsHost() {
     pathRef.current = location.pathname;
   }, [location.pathname]);
 
+  // Open the right chat when the user taps a phone notification.
+  useEffect(() => {
+    const openPending = () => {
+      try {
+        const native = (window as any).NexaChatNative;
+        if (!native || typeof native.consumePendingUrl !== "function") return;
+        const url = String(native.consumePendingUrl() || "");
+        if (!url) return;
+        if (/^https?:\/\//i.test(url)) {
+          window.location.href = url;
+        } else {
+          navigate(url);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    openPending();
+    window.addEventListener("nexa:open-url", openPending);
+    window.addEventListener("focus", openPending);
+    document.addEventListener("visibilitychange", openPending);
+    document.addEventListener("resume", openPending);
+    return () => {
+      window.removeEventListener("nexa:open-url", openPending);
+      window.removeEventListener("focus", openPending);
+      document.removeEventListener("visibilitychange", openPending);
+      document.removeEventListener("resume", openPending);
+    };
+  }, [navigate]);
+
   const dismiss = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);

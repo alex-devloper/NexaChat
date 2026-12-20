@@ -482,25 +482,30 @@ export function initSocket(server: HttpServer) {
             });
           }
 
-          // Send a system notification whenever the receiver is not actively
-          // looking at the app (offline or app in background).
+          const pushPayload = {
+            title: sender?.name || "New message",
+            body: text.startsWith("[file-")
+              ? "Sent you an attachment"
+              : text.startsWith("[contact]")
+              ? "Shared a contact"
+              : text.startsWith("[location]")
+              ? "Shared a location"
+              : text.slice(0, 120),
+            url: `/chat?user=${senderId}`,
+            tag: `chat-${senderId}`,
+            icon: absoluteMediaUrl(sender?.profilePic),
+          };
+
+          // Browser tabs get web push only when they are not in the foreground.
           if (!isUserForeground(receiverId)) {
-            const pushPayload = {
-              title: sender?.name || "New message",
-              body: text.startsWith("[file-")
-                ? "Sent you an attachment"
-                : text.startsWith("[contact]")
-                ? "Shared a contact"
-                : text.startsWith("[location]")
-                ? "Shared a location"
-                : text.slice(0, 120),
-              url: `/chat?user=${senderId}`,
-              tag: `chat-${senderId}`,
-              icon: absoluteMediaUrl(sender?.profilePic),
-            };
             void sendPushToUser(receiverId, pushPayload).catch(() => {});
-            void sendFcmToUser(receiverId, pushPayload).catch(() => {});
           }
+
+          // Always send FCM to phones (WhatsApp-style). The app shows the
+          // notification only when it is in the background, and shows the
+          // in-app banner when it is open. This no longer depends on how fast
+          // the phone reports its background state to the server.
+          void sendFcmToUser(receiverId, pushPayload).catch(() => {});
         } catch (err) {
           console.error("privateMessage error:", err);
         }
@@ -971,10 +976,10 @@ export function initSocket(server: HttpServer) {
             tag: `call-${callId}`,
             icon: absoluteMediaUrl(call.callerPic),
           };
-          void sendPushToUser(toUserId, callPush).catch(() => {});
           if (!isUserForeground(toUserId)) {
-            void sendFcmToUser(toUserId, callPush).catch(() => {});
+            void sendPushToUser(toUserId, callPush).catch(() => {});
           }
+          void sendFcmToUser(toUserId, callPush).catch(() => {});
         } catch (err) {
           console.error("callUser error:", err);
           socket.emit("callFailed", {

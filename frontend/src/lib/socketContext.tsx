@@ -58,13 +58,24 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       auth: {},
     });
 
+    // Android WebView keeps the page "visible" while the app is in the
+    // background, so also listen to the native pause/resume events.
+    let paused = false;
     const sendAppState = () => {
       s.emit("setAppState", {
-        foreground: document.visibilityState === "visible",
+        foreground: !paused && document.visibilityState === "visible",
       });
     };
 
     const onVisibility = () => sendAppState();
+    const onPause = () => {
+      paused = true;
+      sendAppState();
+    };
+    const onResume = () => {
+      paused = false;
+      sendAppState();
+    };
 
     const announce = () => {
       const user = readUser();
@@ -84,6 +95,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     if (s.connected) announce();
 
     document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("pause", onPause);
+    document.addEventListener("resume", onResume);
 
     if (import.meta.env.DEV) {
       // Handy for debugging a bad connection from the console.
@@ -97,6 +110,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("pause", onPause);
+      document.removeEventListener("resume", onResume);
       s.off("connect", announce);
       setSocket(null);
       s.disconnect();

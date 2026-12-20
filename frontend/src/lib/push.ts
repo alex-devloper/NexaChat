@@ -29,16 +29,20 @@ export function notificationsAllowed(): boolean {
 
 export async function pushAlreadyEnabled(): Promise<boolean> {
   if (isNativeApp()) {
-    if (!localStorage.getItem(FCM_TOKEN_KEY)) return false;
     try {
       const native = (window as any).NexaChatNative;
       if (native && typeof native.areNotificationsEnabled === "function") {
-        return !!native.areNotificationsEnabled();
+        const allowed = !!native.areNotificationsEnabled();
+        if (allowed && !localStorage.getItem(FCM_TOKEN_KEY)) {
+          // Permission is on but the token is not saved yet: register now.
+          void initNativePush();
+        }
+        return allowed;
       }
     } catch {
       // ignore
     }
-    return true;
+    return !!localStorage.getItem(FCM_TOKEN_KEY);
   }
   return localStorage.getItem(ALERTS_KEY) === "1";
 }

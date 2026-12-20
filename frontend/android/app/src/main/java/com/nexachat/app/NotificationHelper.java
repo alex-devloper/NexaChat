@@ -41,6 +41,7 @@ public final class NotificationHelper {
             .build();
         channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audioAttributes);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        channel.setShowBadge(true);
 
         manager.createNotificationChannel(channel);
     }
@@ -81,12 +82,13 @@ public final class NotificationHelper {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .setFullScreenIntent(pendingIntent, true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
             .setDefaults(NotificationCompat.DEFAULT_ALL);
 
         String notifyTag = (tag != null && !tag.isEmpty()) ? tag : "nexachat";

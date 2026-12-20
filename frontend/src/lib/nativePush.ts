@@ -118,14 +118,17 @@ export async function initNativePush(): Promise<boolean> {
 
     // Read the token from the native side or from the plugin event. The native
     // side works even when the plugin event was missed while the app was closed.
+    let freshToken = "";
     for (let i = 0; i < 12; i++) {
-      const nativeToken = readNativeToken();
-      if (nativeToken) {
-        localStorage.setItem(TOKEN_KEY, nativeToken);
-        break;
-      }
-      if (localStorage.getItem(TOKEN_KEY)) break;
+      freshToken = readNativeToken();
+      if (freshToken) break;
       await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (!freshToken) {
+      freshToken = localStorage.getItem(TOKEN_KEY) || "";
+    }
+    if (freshToken) {
+      localStorage.setItem(TOKEN_KEY, freshToken);
     }
 
     await syncNativeToken();
