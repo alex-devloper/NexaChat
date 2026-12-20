@@ -14,6 +14,7 @@ import { mediaUrl } from "../lib/api";
 
 /** Payload of "receivePrivateMessage". */
 type PrivateMessageEvent = {
+  _id?: string;
   sender?: string;
   senderName?: string;
   message?: string;
@@ -294,6 +295,13 @@ export default function AlertsHost() {
     if (!socket) return;
 
     const onMessage = (data: PrivateMessageEvent) => {
+      // Confirm receipt so the sender's tick changes to "Delivered" only
+      // after the message really reached this device.
+      const messageId = String(data?._id || "");
+      if (messageId) {
+        socket.emit("ackDelivered", { messageIds: [messageId] });
+      }
+
       const senderId = String(data?.sender ?? "");
       const senderName = String(data?.senderName || "New message");
       const raw = String(data?.message || "");

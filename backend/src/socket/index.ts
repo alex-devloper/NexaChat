@@ -462,14 +462,15 @@ export function initSocket(server: HttpServer) {
             receiverId
           );
 
-          const receiverOnline = onlineUsers.has(receiverId);
-
+          // Delivered is set only when the receiver's app confirms receipt
+          // ("ackDelivered"). Being in onlineUsers is not proof: a phone with
+          // mobile data off stays in the list until the ping times out.
           const message = await Message.create({
             conversation: conversation._id,
             sender: new mongoose.Types.ObjectId(senderId),
             receiver: new mongoose.Types.ObjectId(receiverId),
             message: text,
-            deliveredAt: receiverOnline ? new Date() : null,
+            deliveredAt: null,
             replyToId:
               payload?.replyToId &&
               mongoose.isValidObjectId(payload.replyToId)
@@ -509,12 +510,6 @@ export function initSocket(server: HttpServer) {
             replyToSelf: message.replyToSelf,
           });
 
-          if (receiverOnline) {
-            io.to(userRoom(senderId)).emit("messageDelivered", {
-              messageId: message._id.toString(),
-            });
-          }
-
           const pushPayload = {
             title: sender?.name || "New message",
             body: text.startsWith("[file-")
@@ -544,6 +539,49 @@ export function initSocket(server: HttpServer) {
         }
       }
     );
+
+    // The receiver's app confirms that a message reached the device. Only
+    // this confirmation marks a message "Delivered".
+    socket.on("ackDelivered", async (payload: { messageIds?: unknown }) => {
+      try {
+        const ids = Array.isArray(payload?.messageIds)
+          ? payload.messageIds
+              .map(String)
+              .filter((id) => mongoose.isValidObjectId(id))
+          : [];
+        if (!ids.length) return;
+
+        const pending = await Message.find({
+          _id: { $in: ids },
+          receiver: new mongoose.Types.ObjectId(userId),
+          deliveredAt: null,
+          seenAt: null,
+        })
+          .select("_id sender")
+          .lean();
+
+        if (!pending.length) return;
+
+        await Message.updateMany(
+          { _id: { $in: pending.map((m) => m._id) } },
+          { $set: { deliveredAt: new Date() } }
+        );
+
+        const idsBySender = new Map<string, string[]>();
+        for (const m of pending) {
+          const senderId = m.sender.toString();
+          const list = idsBySender.get(senderId) || [];
+          list.push(m._id.toString());
+          idsBySender.set(senderId, list);
+        }
+
+        for (const [senderId, messageIds] of idsBySender) {
+          io.to(userRoom(senderId)).emit("messagesDelivered", { messageIds });
+        }
+      } catch (err) {
+        console.error("ackDelivered error:", err);
+      }
+    });
 
     socket.on(
       "markSeen",
