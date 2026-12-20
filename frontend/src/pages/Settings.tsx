@@ -140,6 +140,16 @@ export default function Settings() {
 
   useEffect(() => {
     void pushAlreadyEnabled().then(setPushOn);
+    // User may come back from the phone notification settings page.
+    const refresh = () => {
+      void pushAlreadyEnabled().then(setPushOn);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   const toggleBackgroundPush = async (value: boolean) => {

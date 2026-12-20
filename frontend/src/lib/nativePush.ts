@@ -33,6 +33,19 @@ export function isNativeApp(): boolean {
   return false;
 }
 
+/** Read the real OS notification permission from the native side. */
+function readNativePermission(): boolean | null {
+  try {
+    const native = (window as any).NexaChatNative;
+    if (native && typeof native.areNotificationsEnabled === "function") {
+      return !!native.areNotificationsEnabled();
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export async function syncNativeToken(): Promise<void> {
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) return;
@@ -82,21 +95,36 @@ export async function initNativePush(): Promise<boolean> {
     // Listeners must exist before register(), otherwise the token event can be missed.
     await attachListeners();
 
-    const perm = await PushNotifications.requestPermissions();
-    if (perm.receive !== "granted") return false;
+    let granted = false;
+    try {
+      const perm = await PushNotifications.requestPermissions();
+      granted = perm.receive === "granted";
+    } catch (err) {
+      console.error("Push permission request failed:", err);
+    }
+
+    // Trust the phone's real notification setting when the plugin says no.
+    const nativeAllowed = readNativePermission();
+    if (nativeAllowed === true) granted = true;
+    if (!granted) return false;
 
     // Always ask Firebase for the current token. Old tokens can become invalid
     // after a reinstall or a long time offline.
-    await PushNotifications.register();
+    try {
+      await PushNotifications.register();
+    } catch (err) {
+      console.error("Push register failed:", err);
+    }
 
-    // Also read the token saved by the native side; this works even when the
-    // plugin token event was missed while the app was closed.
+    // Read the token from the native side or from the plugin event. The native
+    // side works even when the plugin event was missed while the app was closed.
     for (let i = 0; i < 12; i++) {
       const nativeToken = readNativeToken();
       if (nativeToken) {
         localStorage.setItem(TOKEN_KEY, nativeToken);
         break;
       }
+      if (localStorage.getItem(TOKEN_KEY)) break;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
 

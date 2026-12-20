@@ -11,6 +11,7 @@ import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
@@ -60,6 +61,16 @@ public class MainActivity extends BridgeActivity {
                             startActivity(fallback);
                         }
                     });
+                }
+                @JavascriptInterface
+                public boolean areNotificationsEnabled() {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        return ContextCompat.checkSelfPermission(
+                            MainActivity.this,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED;
+                    }
+                    return NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
                 }
                 @JavascriptInterface
                 public String getFcmToken() {
