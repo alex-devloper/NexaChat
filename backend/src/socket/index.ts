@@ -337,6 +337,39 @@ export function initSocket(server: HttpServer) {
         user.lastSeen = new Date();
         await user.save();
 
+        // Messages sent while this user was offline are delivered now. Tell
+        // each sender so their "Sent" mark changes to "Delivered" even when
+        // the chat is closed on this device.
+        const pendingMessages = await Message.find({
+          receiver: new mongoose.Types.ObjectId(userId),
+          deliveredAt: null,
+          seenAt: null,
+        })
+          .select("_id sender")
+          .limit(300)
+          .lean();
+
+        if (pendingMessages.length) {
+          await Message.updateMany(
+            { _id: { $in: pendingMessages.map((m) => m._id) } },
+            { $set: { deliveredAt: new Date() } }
+          );
+
+          const idsBySender = new Map<string, string[]>();
+          for (const m of pendingMessages) {
+            const senderId = m.sender.toString();
+            const list = idsBySender.get(senderId) || [];
+            list.push(m._id.toString());
+            idsBySender.set(senderId, list);
+          }
+
+          for (const [senderId, messageIds] of idsBySender) {
+            io.to(userRoom(senderId)).emit("messagesDelivered", {
+              messageIds,
+            });
+          }
+        }
+
         broadcastOnline();
 
         // Re-deliver a ring that started while this client was connecting.
@@ -1059,6 +1092,9 @@ export function initSocket(server: HttpServer) {
 
     socket.on("disconnect", async () => {
       try {
+        // This socket is gone, so it can no longer be in the foreground.
+        setSocketForeground(userId, socket.id, false);
+
         // Multiple tabs/devices share one user room: only clean up when the
         // last connection is gone, otherwise a background tab would kill a
         // live call.
@@ -1072,7 +1108,6 @@ export function initSocket(server: HttpServer) {
         }
 
         onlineUsers.delete(userId);
-        setSocketForeground(userId, socket.id, false);
 
         await User.findByIdAndUpdate(userId, {
           isOnline: false,

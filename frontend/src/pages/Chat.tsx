@@ -456,6 +456,18 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const SWIPE_THRESHOLD = 65;
   const LONG_PRESS_MS = 500;
   const longPressTimerRef = useRef<number | null>(null);
+
+  // Optimistic messages still waiting for the server. If no "messageSent"
+  // arrives in time, the bubble changes from "Sending…" to "Not sent".
+  const pendingSendTimersRef = useRef<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    const timers = pendingSendTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
   const longPressedRef = useRef(false);
 
   const cancelLongPress = () => {
@@ -970,6 +982,8 @@ if (!isCurrentChat) {
       createdAt,
       conversationId,
     }: any) => {
+      if (tempId) clearSendTimer(String(tempId));
+
       setChatMessages((prev) =>
         prev.map((m) =>
           m.tempId === tempId
@@ -977,7 +991,11 @@ if (!isCurrentChat) {
                 ...m,
                 _id: messageId,
                 timestamp: createdAt || m.timestamp,
-                status: "sent",
+                // Never step back from a status that is already further ahead.
+                status:
+                  m.status === "delivered" || m.status === "seen"
+                    ? m.status
+                    : "sent",
               }
             : m
         )
@@ -1007,9 +1025,30 @@ if (!isCurrentChat) {
     };
 
     const handleDelivered = ({ messageId }: any) => {
+      if (!messageId) return;
+
       setChatMessages((prev) =>
         prev.map((m) =>
-          m._id === messageId
+          String(m._id) === String(messageId) && m.status !== "seen"
+            ? { ...m, isDelivered: true, status: "delivered" }
+            : m
+        )
+      );
+    };
+
+    // The receiver came online later: messages that were waiting for delivery
+    // now show "Delivered" on the sender's screen.
+    const handleMessagesDelivered = (data: any) => {
+      const ids: string[] = Array.isArray(data?.messageIds)
+        ? data.messageIds.map(String)
+        : [];
+      if (!ids.length) return;
+
+      const set = new Set(ids);
+
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          set.has(String(m._id)) && m.self && m.status !== "seen"
             ? { ...m, isDelivered: true, status: "delivered" }
             : m
         )
@@ -1109,6 +1148,7 @@ if (!isCurrentChat) {
 
     socket.on("messageSent", handleMessageSent);
     socket.on("messageDelivered", handleDelivered);
+    socket.on("messagesDelivered", handleMessagesDelivered);
     socket.on("messagesSeen", handleMessagesSeen);
 
     socket.on("typing", handleTypingEvent);
@@ -1161,6 +1201,8 @@ if (!isCurrentChat) {
       pushToast(data?.reason || "Message not delivered");
 
       if (data?.tempId) {
+        clearSendTimer(String(data.tempId));
+
         setChatMessages((prev) =>
           prev.map((m) =>
             String(m._id) === String(data.tempId)
@@ -1179,6 +1221,7 @@ if (!isCurrentChat) {
       socket.off("receivePrivateMessage", handleReceiveMessage);
       socket.off("messageSent", handleMessageSent);
       socket.off("messageDelivered", handleDelivered);
+      socket.off("messagesDelivered", handleMessagesDelivered);
       socket.off("messagesSeen", handleMessagesSeen);
       socket.off("typing", handleTypingEvent);
       socket.off("stopTyping", handleStopTypingEvent);
@@ -1467,11 +1510,37 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     return "[file]";
   };
 
+  const clearSendTimer = (tempId: string) => {
+    const timer = pendingSendTimersRef.current.get(tempId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      pendingSendTimersRef.current.delete(tempId);
+    }
+  };
+
+  /** Marks a message "Not sent" when the server never confirms it. */
+  const watchSend = (tempId: string) => {
+    clearSendTimer(tempId);
+    pendingSendTimersRef.current.set(
+      tempId,
+      window.setTimeout(() => {
+        pendingSendTimersRef.current.delete(tempId);
+        setChatMessages((prev) =>
+          prev.map((m) =>
+            m.tempId === tempId && m.status === "sending"
+              ? { ...m, status: "failed" }
+              : m
+          )
+        );
+      }, 15000)
+    );
+  };
+
   const sendMessage = async () => {
     const socket = socketRef.current;
     if (!selectedUser) return;
 
-    if (!socket) {
+    if (!socket || !socket.connected) {
       pushToast("Not connected — try again in a moment");
       return;
     }
@@ -1511,6 +1580,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       });
 
       bumpChatToTop(selectedUser.userId, fileMsg);
+      watchSend(tempId);
 
       setChatMessages((prev) => [
         ...prev,
@@ -1550,6 +1620,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     });
 
     bumpChatToTop(selectedUser.userId, message);
+    watchSend(tempId);
 
     setChatMessages((prev) => [
       ...prev,
@@ -1580,7 +1651,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (!selectedUser) return;
 
     const socket = socketRef.current;
-    if (!socket) {
+    if (!socket || !socket.connected) {
       pushToast("Not connected — try again in a moment");
       return;
     }
@@ -1600,6 +1671,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     });
 
     bumpChatToTop(selectedUser.userId, text);
+    watchSend(tempId);
 
     setChatMessages((prev) => [
       ...prev,
@@ -2799,12 +2871,18 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   onSendUrl={(url: string) => {
                     if (!selectedUser) return;
 
+                    const socket = socketRef.current;
+                    if (!socket || !socket.connected) {
+                      pushToast("Not connected — try again in a moment");
+                      return;
+                    }
+
                     const tempId = `temp-${Date.now()}-${Math.random()
                       .toString(16)
                       .slice(2)}`;
                     const audioMsg = `[file-audio]${url}`;
 
-                    socketRef.current?.emit("privateMessage", {
+                    socket.emit("privateMessage", {
                       senderId: userData.id,
                       receiverId: selectedUser.userId,
                       message: audioMsg,
@@ -2815,6 +2893,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     });
 
                     bumpChatToTop(selectedUser.userId, audioMsg);
+                    watchSend(tempId);
 
                     setChatMessages((prev) => [
                       ...prev,
