@@ -66,7 +66,7 @@ export async function razorpayWebhook(req: Request, res: Response) {
     const current = user.planExpiresAt ? new Date(user.planExpiresAt).getTime() : 0;
     const start = current > now ? current : now;
 
-    user.accountType = "business";
+    if (plan === "business") user.accountType = "business";
     user.plan = plan as "pro" | "business";
     user.planExpiresAt = new Date(start + PLAN_DAYS * 24 * 60 * 60 * 1000);
     if (paymentId) user.planPaymentId = paymentId;

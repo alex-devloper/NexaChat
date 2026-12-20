@@ -23,6 +23,7 @@ type UserProfile = {
   businessWebsite?: string;
   businessHours?: string;
   businessVerified?: boolean;
+  activePlan?: string;
 };
 
 export default function PublicProfile() {
@@ -118,7 +119,12 @@ export default function PublicProfile() {
               </div>
             </div>
 
-            <div className="prof-hero-name">{displayName}</div>
+            <div className="prof-hero-name">
+              {displayName}
+              {user.activePlan === "pro" && (
+                <span className="business-badge">Pro</span>
+              )}
+            </div>
             <div className="prof-hero-username">@{user.username}</div>
 
             {status && (

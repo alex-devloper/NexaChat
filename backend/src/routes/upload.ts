@@ -7,6 +7,8 @@ import crypto from "crypto";
 import { requireAuth } from "../middleware/auth";
 import { uploadLimiter } from "../middleware/rateLimit";
 import { saveFile } from "../storage";
+import User from "../models/User";
+import { featuresFor } from "../lib/plans";
 
 const router = Router();
 
@@ -153,6 +155,21 @@ router.post(
       }
 
       const mime = normalizedMime(file);
+
+      // Plan limit: free 5 MB, Pro and Business 25 MB.
+      const uploader = await User.findById(req.userId)
+        .select("plan planExpiresAt")
+        .lean();
+      const { maxUploadMb } = featuresFor(uploader);
+      if (file.size > maxUploadMb * 1024 * 1024) {
+        await fs.unlink(file.path).catch(() => {});
+        return res.status(413).json({
+          message:
+            maxUploadMb < MAX_FILE_SIZE / (1024 * 1024)
+              ? `File is too large. Free limit is ${maxUploadMb} MB. Upgrade to Pro for 25 MB.`
+              : `File is too large (max ${maxUploadMb} MB)`,
+        });
+      }
 
       try {
         const buffer = await fs.readFile(file.path);

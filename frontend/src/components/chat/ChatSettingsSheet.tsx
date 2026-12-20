@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import Icon from "../Icon";
 import { api, mediaUrl } from "../../lib/api";
+import { isPaid } from "../../lib/plan";
 
 type Props = {
   user: { userId: string; name: string; username?: string; profilePic?: string };
@@ -41,6 +42,34 @@ export default function ChatSettingsSheet({
   const [note, setNote] = useState("");
 
   const avatar = mediaUrl(user.profilePic);
+  const paid = isPaid();
+
+  const exportChat = async () => {
+    if (!isPaid()) {
+      setNote("Chat export is a Pro feature. Upgrade in Settings.");
+      return;
+    }
+    setNote("");
+    try {
+      const res = await api.get(`/api/messages/export/${user.userId}`, {
+        responseType: "blob",
+      });
+      const url = URL.createObjectURL(new Blob([res.data], { type: "text/plain" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `nexachat-${user.username || "chat"}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNote("Chat exported");
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Could not export this chat";
+      setNote(message);
+    }
+  };
 
   const run = async (task: () => Promise<void> | void) => {
     if (busy) return;
@@ -120,7 +149,13 @@ export default function ChatSettingsSheet({
                 hidden
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) void onPickWallpaper(file);
+                  if (file) {
+                    if (!isPaid()) {
+                      setNote("Custom wallpaper is a Pro feature. Upgrade in Settings.");
+                    } else {
+                      void onPickWallpaper(file);
+                    }
+                  }
                   e.target.value = "";
                 }}
               />
@@ -136,6 +171,26 @@ export default function ChatSettingsSheet({
               </button>
             )}
           </div>
+        </div>
+
+        <div className="sheet-row">
+          <div>
+            <div className="sheet-row-title">Export chat</div>
+            <div className="sheet-row-desc">
+              {paid
+                ? "Download this chat as a text file"
+                : "Pro feature — upgrade in Settings"}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="sheet-btn sheet-btn-ghost"
+            disabled={busy}
+            onClick={() => void run(exportChat)}
+          >
+            Export
+          </button>
         </div>
 
         <div className="sheet-row">

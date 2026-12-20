@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema, Types } from "mongoose";
+import { getActivePlan, isBusinessPlan } from "../lib/plans";
 
 export interface IUser extends Document {
   _id: Types.ObjectId;
@@ -115,6 +116,7 @@ export function toPublicUser(user: IUser) {
     isBusiness: user.accountType === "business",
     plan: user.plan || "free",
     planExpiresAt: user.planExpiresAt || null,
+    activePlan: getActivePlan(user),
     businessName: user.businessName || "",
     businessCategory: user.businessCategory || "",
     businessDescription: user.businessDescription || "",
@@ -128,8 +130,8 @@ export function toPublicUser(user: IUser) {
 
 export function isBusinessActive(user: any): boolean {
   if (!user || user.accountType !== "business") return false;
-  if (!user.planExpiresAt) return false;
-  return new Date(user.planExpiresAt).getTime() > Date.now();
+  // Business features stop when the paid Business plan ends.
+  return isBusinessPlan(user);
 }
 
 export default mongoose.model<IUser>("User", userSchema);

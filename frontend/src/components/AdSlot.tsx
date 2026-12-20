@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isPaid } from "../lib/plan";
 
 /**
  * Small ad box in the top corner.
@@ -17,8 +18,11 @@ const READY = Boolean(CLIENT && SLOT);
 const SCRIPT_ID = "adsbygoogle-js";
 
 export default function AdSlot() {
+  // Pro and Business users do not see ads.
+  const paid = isPaid();
+
   useEffect(() => {
-    if (!READY) return;
+    if (!READY || paid) return;
 
     if (!document.getElementById(SCRIPT_ID)) {
       const script = document.createElement("script");
@@ -36,7 +40,9 @@ export default function AdSlot() {
     } catch {
       // A blocked or failed ad must never break the page.
     }
-  }, []);
+  }, [paid]);
+
+  if (paid) return null;
 
   if (!READY) {
     // Nothing for real users until the ad account is set up.

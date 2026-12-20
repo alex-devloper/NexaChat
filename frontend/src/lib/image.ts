@@ -6,6 +6,11 @@ const MEDIA_MAX_SIDE = 1600;
 const MEDIA_QUALITY = 0.8;
 const KEEP_ORIGINAL_UNDER = 300 * 1024;
 
+/** Pro / Business: HD photos (bigger and sharper). */
+const HD_MAX_SIDE = 2560;
+const HD_QUALITY = 0.9;
+const HD_KEEP_ORIGINAL_UNDER = 1200 * 1024;
+
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -33,18 +38,19 @@ function loadImage(file: File): Promise<HTMLImageElement> {
  * Photos are compressed to "normal quality" before upload. Videos and
  * documents keep the original file (high quality).
  */
-export async function compressImageFile(file: File): Promise<File> {
+export async function compressImageFile(file: File, hd = false): Promise<File> {
   if (!file.type.startsWith("image/")) return file;
   // Keep animated GIFs untouched.
   if (file.type === "image/gif") return file;
 
-  const image = await loadImage(file);
-  const scale = Math.min(
-    1,
-    MEDIA_MAX_SIDE / Math.max(image.width, image.height)
-  );
+  const maxSide = hd ? HD_MAX_SIDE : MEDIA_MAX_SIDE;
+  const quality = hd ? HD_QUALITY : MEDIA_QUALITY;
+  const keepUnder = hd ? HD_KEEP_ORIGINAL_UNDER : KEEP_ORIGINAL_UNDER;
 
-  if (scale === 1 && file.size <= KEEP_ORIGINAL_UNDER) return file;
+  const image = await loadImage(file);
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+
+  if (scale === 1 && file.size <= keepUnder) return file;
 
   const width = Math.max(1, Math.round(image.width * scale));
   const height = Math.max(1, Math.round(image.height * scale));
@@ -61,7 +67,7 @@ export async function compressImageFile(file: File): Promise<File> {
   ctx.drawImage(image, 0, 0, width, height);
 
   const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", MEDIA_QUALITY)
+    canvas.toBlob(resolve, "image/jpeg", quality)
   );
 
   if (!blob || blob.size >= file.size) return file;

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Conversation from "../models/Conversation";
 import { requireAuth } from "../middleware/auth";
 import { isBusinessActive } from "../models/User";
+import { getActivePlan } from "../lib/plans";
 
 const router = Router();
 
@@ -58,6 +59,7 @@ router.get("/:userId", requireAuth, async (req, res) => {
           username: other.username || "",
           profilePic: other.profilePic || "",
           accountType: other.accountType || "personal",
+          activePlan: getActivePlan(other as any),
           businessActive: isBusinessActive(other as any),
           lastMessage: cleared ? "" : conv.lastMessage || "",
           lastMessageTime: conv.lastMessageTime,

@@ -3,13 +3,13 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import User, { toPublicUser } from "../models/User";
 import { requireAuth } from "../middleware/auth";
+import {
+  PLAN_FEATURES,
+  PLAN_PRICES_PAISE,
+  getActivePlan,
+} from "../lib/plans";
 
 const router = Router();
-
-const PLAN_PRICES_PAISE: Record<string, number> = {
-  pro: 29900,
-  business: 99900,
-};
 
 function razorpayConfigured(): boolean {
   return !!process.env.RAZORPAY_KEY_ID && !!process.env.RAZORPAY_KEY_SECRET;
@@ -21,18 +21,17 @@ router.get("/status", requireAuth, async (req, res) => {
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    const active =
-      user.accountType === "business" &&
-      !!user.planExpiresAt &&
-      new Date(user.planExpiresAt).getTime() > Date.now();
+    const activePlan = getActivePlan(user);
 
     return res.json({
       accountType: user.accountType,
       plan: user.plan,
       planExpiresAt: user.planExpiresAt,
-      active,
+      activePlan,
+      active: activePlan !== "free",
       configured: razorpayConfigured(),
       prices: PLAN_PRICES_PAISE,
+      features: PLAN_FEATURES,
     });
   } catch (err) {
     console.error("billing status error:", err);
@@ -52,7 +51,7 @@ router.post("/create-order", requireAuth, async (req, res) => {
       return res.status(400).json({ message: "plan must be pro or business" });
     }
 
-    const amount = PLAN_PRICES_PAISE[plan];
+    const amount = PLAN_PRICES_PAISE[plan as "pro" | "business"];
     const keyId = process.env.RAZORPAY_KEY_ID as string;
     const keySecret = process.env.RAZORPAY_KEY_SECRET as string;
 
@@ -115,7 +114,7 @@ router.post("/verify", requireAuth, async (req, res) => {
 
     const keyId = process.env.RAZORPAY_KEY_ID as string;
     const keySecret = process.env.RAZORPAY_KEY_SECRET as string;
-    const amount = PLAN_PRICES_PAISE[plan];
+    const amount = PLAN_PRICES_PAISE[plan as "pro" | "business"];
     const expected = crypto
       .createHmac("sha256", keySecret)
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
@@ -159,9 +158,12 @@ router.post("/verify", requireAuth, async (req, res) => {
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    user.accountType = "business";
+    if (plan === "business") user.accountType = "business";
     user.plan = plan;
-    user.planExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const now = Date.now();
+    const current = user.planExpiresAt ? new Date(user.planExpiresAt).getTime() : 0;
+    const start = current > now ? current : now;
+    user.planExpiresAt = new Date(start + 30 * 24 * 60 * 60 * 1000);
     // Lets the webhook recognize a payment already applied here.
     user.planPaymentId = razorpay_payment_id;
 

@@ -23,6 +23,7 @@ type SessionUser = {
   isBusiness?: boolean;
   businessActive?: boolean;
   businessVerified?: boolean;
+  activePlan?: string;
 };
 
 export default function Profile() {
@@ -269,7 +270,12 @@ export default function Profile() {
             </div>
             <div className="prof-row-body">
               <div className="prof-row-label">Name</div>
-              <div className="prof-row-value">{displayName}</div>
+              <div className="prof-row-value">
+                {displayName}
+                {userData?.activePlan === "pro" && (
+                  <span className="business-badge">Pro</span>
+                )}
+              </div>
             </div>
           </div>
 

@@ -24,6 +24,7 @@ import { logoutAndRedirect } from "../lib/session";
 import ShareContactModal from "../components/chat/ShareContactModal";
 import type { SharedContact } from "../components/chat/ShareContactModal";
 import { getSettings, saveSettings } from "../lib/settings";
+import { isPaid } from "../lib/plan";
 
 const ALERTS_KEY = "nexachat_alerts";
 
@@ -38,6 +39,7 @@ type ChatItem = {
   unreadCount?: number;
   profilePic?: string;
   accountType?: string;
+  activePlan?: string;
   businessActive?: boolean;
 };
 
@@ -48,6 +50,7 @@ type SelectedUser = {
   username?: string;
   profilePic?: string; // ✅ ADDED
   accountType?: string;
+  activePlan?: string;
   businessActive?: boolean;
 };
 
@@ -1495,7 +1498,10 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       return res.data?.file?.url || null;
     } catch (err) {
       console.log("Upload failed:", err);
-      pushToast("Upload failed — check your connection and try again");
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message;
+      pushToast(message || "Upload failed — check your connection and try again");
       return null;
     } finally {
       setUploading(false);
@@ -1556,7 +1562,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       let outgoing = selectedFile;
       if (!asDocument) {
         try {
-          outgoing = await compressImageFile(selectedFile);
+          outgoing = await compressImageFile(selectedFile, isPaid());
         } catch {
           outgoing = selectedFile;
         }
@@ -1734,6 +1740,11 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
     if (!file.type.startsWith("image/")) {
       pushToast("Please choose an image");
+      return;
+    }
+
+    if (!isPaid()) {
+      pushToast("Custom wallpaper is a Pro feature");
       return;
     }
 
@@ -2334,6 +2345,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                       username: chat.username,
                       profilePic: chat.profilePic || "",
                       accountType: chat.accountType,
+                      activePlan: chat.activePlan,
+                      businessActive: chat.businessActive,
                     })
                   }
                   className="chat-item"
@@ -2381,9 +2394,11 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                         className="chat-name"
                       >
                         {chat.name || chat.username || "User"}
-                        {chat.accountType === "business" && chat.businessActive && (
+                        {chat.accountType === "business" && chat.businessActive ? (
                           <span className="business-badge">Business</span>
-                        )}
+                        ) : chat.activePlan === "pro" ? (
+                          <span className="business-badge">Pro</span>
+                        ) : null}
                         {isOnline && <span className="online-dot" />}
                       </div>
                     </div>
@@ -2475,11 +2490,15 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     onClick={() => navigate(`/user/${selectedUser.userId}`)}
                   >
                     {selectedUser.name}
-                    {selectedUser.accountType === "business" && selectedUser.businessActive && (
+                    {selectedUser.accountType === "business" && selectedUser.businessActive ? (
                       <span className="business-badge business-badge--header">
                         Business
                       </span>
-                    )}
+                    ) : selectedUser.activePlan === "pro" ? (
+                      <span className="business-badge business-badge--header">
+                        Pro
+                      </span>
+                    ) : null}
                   </h2>
 
                   {typingUserId === selectedUser.userId ? (

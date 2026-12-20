@@ -60,11 +60,23 @@ export function Terms() {
       </ul>
       <p>We can remove content or close an account that breaks these rules.</p>
 
-      <h2>Personal and business plans</h2>
+      <h2>Free, Pro and Business plans</h2>
       <p>
-        Personal chat and calls are free. A business account can be upgraded to
-        Pro (₹299 per month) or Business (₹999 per month). Prices include
-        applicable taxes. A plan runs for 30 days from the payment date.
+        Chat and calls are free. Free accounts see ads, can upload files up to
+        5 MB and get normal photo quality.
+      </p>
+      <p>
+        Pro (₹299 per month) removes ads and adds 25 MB uploads, HD photo
+        quality, custom wallpaper, chat export and a Pro badge.
+      </p>
+      <p>
+        Business (₹999 per month) includes everything in Pro and adds a
+        Business badge on chats and a business profile card with name,
+        category, description, address, website and hours.
+      </p>
+      <p>
+        Prices include applicable taxes. A plan runs for 30 days from the
+        payment date. Paid features stop when the plan ends.
       </p>
 
       <h2>Payments</h2>

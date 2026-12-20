@@ -9,6 +9,7 @@ import { resetSettings, useSettings } from "../lib/settings";
 import { clearSession } from "../lib/session";
 import { disablePush, enablePush, pushAlreadyEnabled } from "../lib/push";
 import type { Wallpaper } from "../lib/settings";
+import { PLAN_NAMES, isPaid, myPlan } from "../lib/plan";
 
 /** Shape of GET /api/billing/status. */
 type PlanStatus = {
@@ -16,6 +17,7 @@ type PlanStatus = {
   plan?: string;
   planExpiresAt?: string | null;
   active?: boolean;
+  activePlan?: string;
   configured?: boolean;
   prices?: Record<string, number>;
 };
@@ -114,6 +116,8 @@ export default function Settings() {
   const [businessNote, setBusinessNote] = useState("");
 
   const [planStatus, setPlanStatus] = useState<PlanStatus | null>(null);
+  const activePlan = planStatus?.activePlan || myPlan();
+  const paid = isPaid();
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingPlan, setBillingPlan] = useState<"pro" | "business" | null>(
     null
@@ -398,6 +402,11 @@ export default function Settings() {
   const pickWallpaper = async (file?: File) => {
     if (!file || wallpaperBusy) return;
 
+    if (!isPaid()) {
+      setWallpaperNote("Custom wallpaper is a Pro feature. Upgrade to Pro.");
+      return;
+    }
+
     if (!file.type.startsWith("image/")) {
       setWallpaperNote("Please choose an image file");
       return;
@@ -479,33 +488,16 @@ export default function Settings() {
         <section className="settings-card">
           <h3>Business account</h3>
 
-          <div className="settings-row">
-            <div>
-              <div className="settings-row-title">Use as business account</div>
+          {!paid || activePlan !== "business" ? (
+            <div style={{ padding: "6px 0 10px" }}>
+              <div className="settings-row-title">Business profile</div>
               <div className="settings-row-desc">
-                Chat and calls stay free. Business use is billed monthly.
+                Business badge on chats and a business profile card with name,
+                category, address, website and hours. Buy the Business plan
+                below to unlock it.
               </div>
             </div>
-
-            <button
-              type="button"
-              className="settings-btn"
-              onClick={() =>
-                setAccountType((prev: string) =>
-                  prev === "business" ? "personal" : "business"
-                )
-              }
-              style={{
-                background:
-                  accountType === "business" ? "#0f9d58" : "var(--surface-3)",
-                color: accountType === "business" ? "#fff" : "var(--text-main)",
-              }}
-            >
-              {accountType === "business" ? "On" : "Off"}
-            </button>
-          </div>
-
-          {accountType === "business" && (
+          ) : (
             <div style={{ padding: "10px 0 14px" }}>
               <label className="settings-label">Business name</label>
               <input
@@ -582,26 +574,10 @@ export default function Settings() {
                 <div className="settings-note">{businessNote}</div>
               )}
 
-              <div className="settings-note" style={{ marginTop: 8 }}>
-                Billing and payment for business use will be added in the next
-                update.
-              </div>
             </div>
           )}
 
-          {accountType !== "business" && (
-            <button
-              type="button"
-              className="settings-btn"
-              onClick={saveBusiness}
-              disabled={businessBusy}
-              style={{ marginTop: 8, width: "100%" }}
-            >
-              {businessBusy ? "Saving…" : "Save account type"}
-            </button>
-          )}
-
-          {businessNote && accountType !== "business" && (
+          {businessNote && activePlan === "business" && (
             <div className="settings-note">{businessNote}</div>
           )}
         </section>
@@ -614,13 +590,13 @@ export default function Settings() {
             <div>
               <div className="settings-row-title">Current plan</div>
               <div className="settings-row-desc">
-                {planStatus?.plan || userData?.plan || "free"}
-                {planStatus?.active ? " · Active" : " · Inactive"}
-                {planStatus?.planExpiresAt
-                  ? ` · until ${new Date(
+                {PLAN_NAMES[activePlan as keyof typeof PLAN_NAMES] || "Free"}
+                {planStatus?.planExpiresAt &&
+                new Date(planStatus.planExpiresAt).getTime() > Date.now()
+                  ? ` · Active until ${new Date(
                       planStatus.planExpiresAt
                     ).toLocaleDateString()}`
-                  : ""}
+                  : " · Free features only"}
               </div>
             </div>
           </div>
@@ -632,7 +608,7 @@ export default function Settings() {
             </div>
           )}
 
-          {accountType === "business" && planStatus?.configured && (
+          {planStatus?.configured && (
             <div style={{ padding: "10px 0 14px" }}>
               <div
                 style={{
@@ -653,6 +629,22 @@ export default function Settings() {
                   <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                     ₹299 / month
                   </div>
+                  <ul
+                    style={{
+                      margin: "8px 0 0",
+                      paddingLeft: 18,
+                      fontSize: 12,
+                      color: "var(--text-muted)",
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    <li>No ads</li>
+                    <li>25 MB file uploads</li>
+                    <li>HD photo quality</li>
+                    <li>Custom wallpaper</li>
+                    <li>Export chats</li>
+                    <li>Pro badge</li>
+                  </ul>
                   <button
                     type="button"
                     className="settings-btn"
@@ -660,7 +652,11 @@ export default function Settings() {
                     disabled={billingBusy}
                     style={{ marginTop: 8, width: "100%" }}
                   >
-                    {billingPlan === "pro" ? "Please wait…" : "Upgrade to Pro"}
+                    {billingPlan === "pro"
+                      ? "Please wait…"
+                      : activePlan === "pro"
+                      ? "Extend 30 days"
+                      : "Upgrade to Pro"}
                   </button>
                 </div>
 
@@ -676,6 +672,20 @@ export default function Settings() {
                   <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                     ₹999 / month
                   </div>
+                  <ul
+                    style={{
+                      margin: "8px 0 0",
+                      paddingLeft: 18,
+                      fontSize: 12,
+                      color: "var(--text-muted)",
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    <li>Everything in Pro</li>
+                    <li>Business badge on chats</li>
+                    <li>Business profile card</li>
+                    <li>Name, category, address, website, hours</li>
+                  </ul>
                   <button
                     type="button"
                     className="settings-btn"
@@ -685,16 +695,15 @@ export default function Settings() {
                   >
                     {billingPlan === "business"
                       ? "Please wait…"
+                      : activePlan === "business"
+                      ? "Extend 30 days"
                       : "Upgrade to Business"}
                   </button>
                 </div>
               </div>
-            </div>
-          )}
-
-          {accountType !== "business" && (
-            <div className="settings-note" style={{ marginTop: 8 }}>
-              Switch to a business account to see paid plans.
+              <div className="settings-note" style={{ marginTop: 8 }}>
+                Paid features stop when the plan ends. There is no auto-renewal.
+              </div>
             </div>
           )}
 
@@ -764,10 +773,15 @@ export default function Settings() {
             <div>
               <div className="settings-row-title">Custom wallpaper</div>
               <div className="settings-row-desc">
-                Apni photo upload karo (device par save hoti hai)
+                {paid
+                  ? "Apni photo upload karo (device par save hoti hai)"
+                  : "Pro feature — upgrade to Pro to use your own photo"}
               </div>
             </div>
 
+            {!paid ? (
+              <span className="business-badge">Pro</span>
+            ) : (
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               {settings.wallpaper === "custom" && settings.customWallpaper && (
                 <img
@@ -804,6 +818,7 @@ export default function Settings() {
                 </button>
               )}
             </div>
+            )}
           </div>
 
           {wallpaperNote && <div className="settings-note">{wallpaperNote}</div>}

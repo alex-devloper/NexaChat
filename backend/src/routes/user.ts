@@ -8,6 +8,7 @@ import PushSubscription from "../models/PushSubscription";
 import Report from "../models/Report";
 import { requireAuth } from "../middleware/auth";
 import { authLimiter } from "../middleware/rateLimit";
+import { isBusinessPlan } from "../lib/plans";
 import {
   cleanString,
   isSafeMediaUrl,
@@ -100,6 +101,11 @@ router.put("/update/:id", requireAuth, async (req, res) => {
 
     const updates: Record<string, unknown> = {};
 
+    const owner = await User.findById(req.params.id)
+      .select("plan planExpiresAt")
+      .lean();
+    const businessPlanActive = isBusinessPlan(owner);
+
     if (req.body?.name !== undefined) {
       const name = cleanString(req.body.name, LIMITS.name);
       if (!name) {
@@ -139,40 +145,36 @@ router.put("/update/:id", requireAuth, async (req, res) => {
           .status(400)
           .json({ message: "accountType must be personal or business" });
       }
-      updates.accountType = req.body.accountType;
-
-      // Switching to business grants a short trial if there is no active plan.
+      // Business features need a paid, active Business plan.
       if (req.body.accountType === "business") {
-        const existing = await User.findById(req.params.id).select(
-          "plan planExpiresAt businessTrialUsed"
-        );
-        const hasActivePaid =
-          existing?.plan &&
-          existing.plan !== "free" &&
-          existing?.planExpiresAt &&
-          new Date(existing.planExpiresAt).getTime() > Date.now();
-        const hasActiveTrial =
-          existing?.plan === "free" &&
-          existing?.planExpiresAt &&
-          new Date(existing.planExpiresAt).getTime() > Date.now();
-        if (
-          !hasActivePaid &&
-          !hasActiveTrial &&
-          !existing?.businessTrialUsed
-        ) {
-          updates.plan = "free";
-          updates.planExpiresAt = new Date(
-            Date.now() + 7 * 24 * 60 * 60 * 1000
-          );
-          updates.businessTrialUsed = true;
+        if (!businessPlanActive) {
+          return res.status(403).json({
+            message: "Business plan is required. Buy the Business plan in Settings.",
+          });
         }
-      }
-
-      // Switching back to personal clears billing state.
-      if (req.body.accountType === "personal") {
+        updates.accountType = "business";
+      } else {
+        updates.accountType = "personal";
         updates.plan = "free";
         updates.planExpiresAt = null;
       }
+    }
+
+    const businessFields = [
+      "businessName",
+      "businessCategory",
+      "businessDescription",
+      "businessAddress",
+      "businessWebsite",
+      "businessHours",
+    ];
+    const sendsBusinessFields = businessFields.some(
+      (field) => req.body?.[field] !== undefined
+    );
+    if (sendsBusinessFields && !businessPlanActive) {
+      return res.status(403).json({
+        message: "Business plan is required to edit business details.",
+      });
     }
 
     if (req.body?.businessName !== undefined) {
