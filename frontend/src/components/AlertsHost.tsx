@@ -124,11 +124,37 @@ function osNotify(
   body: string,
   tag: string,
   icon?: string,
-  onClick?: () => void
+  onClick?: () => void,
+  url?: string
 ) {
   if (!document.hidden || !notificationsAllowed()) return;
 
+  // Mobile browsers (and newer Chrome) only allow notifications from the
+  // service worker, so try that first. The worker opens `url` on tap.
+  const showViaWorker = async () => {
+    try {
+      if (!("serviceWorker" in navigator)) return false;
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      if (!reg) return false;
+
+      await reg.showNotification(title, {
+        body,
+        tag,
+        icon,
+        data: { url: url || "/chat" },
+      } as NotificationOptions);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   try {
+    if (("serviceWorker" in navigator) && navigator.serviceWorker.controller) {
+      void showViaWorker();
+      return;
+    }
+
     const notification = new Notification(title, { body, tag, icon });
 
     // Tap on the notification opens that sender's chat directly.
@@ -138,7 +164,7 @@ function osNotify(
       onClick?.();
     };
   } catch {
-    /* some browsers only allow this from a service worker */
+    void showViaWorker();
   }
 }
 
@@ -294,8 +320,13 @@ export default function AlertsHost() {
       }
 
       if (!muted) {
-        osNotify(senderName, body, `chat-${senderId}`, avatar || undefined, () =>
-          navigate(`/chat?user=${senderId}`)
+        osNotify(
+          senderName,
+          body,
+          `chat-${senderId}`,
+          avatar || undefined,
+          () => navigate(`/chat?user=${senderId}`),
+          `/chat?user=${senderId}`
         );
       }
 
@@ -351,7 +382,8 @@ export default function AlertsHost() {
         `${data.fromName || "Someone"} is calling you`,
         `call-${from}`,
         fullPic(data?.fromProfilePic) || undefined,
-        () => navigate(`/chat?user=${from}`)
+        () => navigate(`/chat?user=${from}`),
+        `/chat?user=${from}`
       );
     };
 

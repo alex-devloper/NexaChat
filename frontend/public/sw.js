@@ -28,8 +28,8 @@ self.addEventListener("push", (event) => {
     vibrate: isCall
       ? [600, 250, 600, 250, 900, 250, 600]
       : [120, 60, 120],
-    icon: data.icon || "/vite.svg",
-    badge: data.icon || "/vite.svg",
+    icon: data.icon || "/nexachat-logo.svg",
+    badge: "/nexachat-logo.svg",
     timestamp: Date.now(),
     // A ringing call should stay on screen until the user acts on it.
     requireInteraction: isCall,

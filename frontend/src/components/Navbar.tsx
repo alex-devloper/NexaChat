@@ -12,7 +12,12 @@ type Props = {
 export default function Navbar({ onLogout }: Props) {
   const navigate = useNavigate();
 
-  const userData = JSON.parse(localStorage.getItem("user") || "{}");
+  let userData: Record<string, string> = {};
+  try {
+    userData = JSON.parse(localStorage.getItem("user") || "{}") || {};
+  } catch {
+    userData = {};
+  }
   const avatar = mediaUrl(userData.profilePic);
   const initial = String(userData.name || userData.username || "A")
     .trim()

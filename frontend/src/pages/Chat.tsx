@@ -363,6 +363,7 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   // ✅ TYPING INDICATOR STATES
   const [typingUserId, setTypingUserId] = useState<string | null>(null);
   const typingTimeoutRef = useRef<any>(null);
+  const remoteTypingTimerRef = useRef<number | null>(null);
 
   // ✅ TEXTAREA AUTO GROW REF
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -817,6 +818,10 @@ const getFullDP = (dp: string) => mediaUrl(dp);
 
     setTypingUserId(null);
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (remoteTypingTimerRef.current !== null) {
+      window.clearTimeout(remoteTypingTimerRef.current);
+      remoteTypingTimerRef.current = null;
+    }
 
     setLastSeen(null);
     setReplyingTo(null);
@@ -1032,10 +1037,23 @@ if (!isCurrentChat) {
       if (!current) return;
       if (String(current.userId) === String(fromUserId)) {
         setTypingUserId(String(fromUserId));
+
+        // The other side may close the app without sending "stopTyping".
+        if (remoteTypingTimerRef.current !== null) {
+          window.clearTimeout(remoteTypingTimerRef.current);
+        }
+        remoteTypingTimerRef.current = window.setTimeout(() => {
+          remoteTypingTimerRef.current = null;
+          setTypingUserId(null);
+        }, 3500);
       }
     };
 
     const handleStopTypingEvent = ({ fromUserId }: any) => {
+      if (remoteTypingTimerRef.current !== null) {
+        window.clearTimeout(remoteTypingTimerRef.current);
+        remoteTypingTimerRef.current = null;
+      }
       const current = selectedUserRef.current;
       if (!current) return;
       if (String(current.userId) === String(fromUserId)) {
@@ -1052,7 +1070,7 @@ if (!isCurrentChat) {
             String(m._id) === String(messageId)
               ? {
                   ...m,
-                  text: "This message was deleted",
+                  text: "🚫 This message was deleted",
                   isDeletedForEveryone: true,
                 }
               : m
@@ -1745,7 +1763,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
         String(m._id) === String(msg._id)
           ? {
               ...m,
-              text: "This message was deleted",
+              text: "🚫 This message was deleted",
               isDeletedForEveryone: true,
             }
           : m
@@ -1814,7 +1832,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
               cursor: "pointer",
               display: "block",
             }}
-            onClick={() => window.open(mediaUrl(url), "_blank")}
+            onClick={() => openPhotoViewer(mediaUrl(url), "Photo")}
           />
 
           <button
@@ -2002,7 +2020,6 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     if (notifEnabled) {
       await disablePush();
       setNotifEnabled(false);
-      localStorage.removeItem(ALERTS_KEY);
       saveSettings({ messageTone: false });
       pushToast("Alerts turned off");
       return;

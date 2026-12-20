@@ -92,10 +92,6 @@ export default function Profile() {
               "user",
               JSON.stringify({ ...userData, ...fresh })
             );
-            localStorage.setItem(
-              "user",
-              JSON.stringify({ ...userData, ...fresh })
-            );
           }
         })
         .catch(() => {});
@@ -133,7 +129,6 @@ export default function Profile() {
 
       // Never let a full storage quota fail an upload the server already saved.
       try {
-        localStorage.setItem("user", JSON.stringify(updatedUser));
         localStorage.setItem("user", JSON.stringify(updatedUser));
       } catch {
         // Ignore cache write errors.
@@ -450,7 +445,11 @@ export default function Profile() {
                 <button
                   type="button"
                   className="prof-sheet-save"
-                  onClick={() => saveProfile()}
+                  onClick={() => {
+                    void saveProfile().then((error) => {
+                      if (!error) setEditMode(false);
+                    });
+                  }}
                   disabled={saving}
                 >
                   {saving ? "Saving..." : "Save"}

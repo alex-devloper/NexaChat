@@ -230,7 +230,6 @@ export default function Settings() {
       const res = await api.put(`/api/user/update/${userData.id}`, payload);
       const updatedUser = { ...userData, ...res.data.user };
       localStorage.setItem("user", JSON.stringify(updatedUser));
-      localStorage.setItem("user", JSON.stringify(updatedUser));
       setBusinessNote(
         accountType === "business"
           ? "Business profile saved"
@@ -298,7 +297,6 @@ export default function Settings() {
               plan,
             });
             const updatedUser = { ...userData, ...verifyRes.data.user };
-            localStorage.setItem("user", JSON.stringify(updatedUser));
             localStorage.setItem("user", JSON.stringify(updatedUser));
             setBillingNote("Payment successful. Plan activated.");
             const st = await api.get("/api/billing/status");
@@ -627,7 +625,7 @@ export default function Settings() {
             </div>
           </div>
 
-          {!planStatus?.configured && (
+          {planStatus && !planStatus.configured && (
             <div className="settings-note" style={{ marginTop: 8 }}>
               Billing is not configured yet. Add RAZORPAY_KEY_ID and
               RAZORPAY_KEY_SECRET on the server to enable payments.
