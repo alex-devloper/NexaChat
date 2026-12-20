@@ -614,7 +614,7 @@ export default function Settings() {
                 style={{
                   display: "grid",
                   gap: 10,
-                  gridTemplateColumns: "1fr 1fr",
+                  gridTemplateColumns: "1fr",
                 }}
               >
                 <div
@@ -660,46 +660,6 @@ export default function Settings() {
                   </button>
                 </div>
 
-                <div
-                  style={{
-                    padding: 12,
-                    border: "1px solid var(--border)",
-                    borderRadius: 12,
-                    background: "var(--surface-2)",
-                  }}
-                >
-                  <div style={{ fontWeight: 800 }}>Business</div>
-                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                    ₹999 / month
-                  </div>
-                  <ul
-                    style={{
-                      margin: "8px 0 0",
-                      paddingLeft: 18,
-                      fontSize: 12,
-                      color: "var(--text-muted)",
-                      lineHeight: 1.6,
-                    }}
-                  >
-                    <li>Everything in Pro</li>
-                    <li>Business badge on chats</li>
-                    <li>Business profile card</li>
-                    <li>Name, category, address, website, hours</li>
-                  </ul>
-                  <button
-                    type="button"
-                    className="settings-btn"
-                    onClick={() => upgradePlan("business")}
-                    disabled={billingBusy}
-                    style={{ marginTop: 8, width: "100%" }}
-                  >
-                    {billingPlan === "business"
-                      ? "Please wait…"
-                      : activePlan === "business"
-                      ? "Extend 30 days"
-                      : "Upgrade to Business"}
-                  </button>
-                </div>
               </div>
               <div className="settings-note" style={{ marginTop: 8 }}>
                 Paid features stop when the plan ends. There is no auto-renewal.

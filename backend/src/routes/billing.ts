@@ -47,11 +47,14 @@ router.post("/create-order", requireAuth, async (req, res) => {
     }
 
     const plan = req.body?.plan;
-    if (plan !== "pro" && plan !== "business") {
-      return res.status(400).json({ message: "plan must be pro or business" });
+    if (plan === "business") {
+      return res.status(400).json({ message: "Business plan is not available yet" });
+    }
+    if (plan !== "pro") {
+      return res.status(400).json({ message: "plan must be pro" });
     }
 
-    const amount = PLAN_PRICES_PAISE[plan as "pro" | "business"];
+    const amount = PLAN_PRICES_PAISE[plan as "pro"];
     const keyId = process.env.RAZORPAY_KEY_ID as string;
     const keySecret = process.env.RAZORPAY_KEY_SECRET as string;
 

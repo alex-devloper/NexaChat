@@ -60,7 +60,7 @@ export function Terms() {
       </ul>
       <p>We can remove content or close an account that breaks these rules.</p>
 
-      <h2>Free, Pro and Business plans</h2>
+      <h2>Free and Pro plans</h2>
       <p>
         Chat and calls are free. Free accounts see ads, can upload files up to
         5 MB and get normal photo quality.
@@ -70,11 +70,6 @@ export function Terms() {
         quality, custom wallpaper, chat export and a Pro badge.
       </p>
       <p>
-        Business (₹999 per month) includes everything in Pro and adds a
-        Business badge on chats and a business profile card with name,
-        category, description, address, website and hours.
-      </p>
-      <p>
         Prices include applicable taxes. A plan runs for 30 days from the
         payment date. Paid features stop when the plan ends.
       </p>
@@ -82,7 +77,7 @@ export function Terms() {
       <h2>Payments</h2>
       <p>
         Payments are handled by Razorpay. We do not store your card or bank
-        details. When a plan ends, the business features stop until you pay
+        details. When a plan ends, the paid features stop until you pay
         again. We do not charge you automatically.
       </p>
 
@@ -165,7 +160,7 @@ export function Refund() {
   return (
     <Shell title="Refund and Cancellation Policy">
       <p>
-        This policy applies to the paid Pro and Business plans of NexaChat.
+        This policy applies to the paid Pro plan of NexaChat.
       </p>
 
       <h2>Plan length</h2>
