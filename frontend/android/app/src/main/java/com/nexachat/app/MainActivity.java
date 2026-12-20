@@ -2,6 +2,7 @@ package com.nexachat.app;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -13,15 +14,35 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends BridgeActivity {
     private static final int NOTIFICATION_PERMISSION_REQUEST = 101;
+    private static final String PREFS = "nexachat_prefs";
+    private static final String KEY_FCM_TOKEN = "fcm_token";
+
+    private void refreshFcmToken() {
+        try {
+            FirebaseMessaging.getInstance()
+                .getToken()
+                .addOnSuccessListener(token -> {
+                    if (token != null && !token.isEmpty()) {
+                        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                        prefs.edit().putString(KEY_FCM_TOKEN, token).apply();
+                    }
+                });
+        } catch (Exception e) {
+            // ignore
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Let the web app open this app's notification settings page.
+        refreshFcmToken();
+
+        // Let the web app read the latest FCM token and open notification settings.
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new Object() {
                 @JavascriptInterface
@@ -39,6 +60,16 @@ public class MainActivity extends BridgeActivity {
                             startActivity(fallback);
                         }
                     });
+                }
+                @JavascriptInterface
+                public String getFcmToken() {
+                    return getSharedPreferences(PREFS, MODE_PRIVATE)
+                        .getString(KEY_FCM_TOKEN, "");
+                }
+
+                @JavascriptInterface
+                public void refreshFcmToken() {
+                    MainActivity.this.refreshFcmToken();
                 }
             }, "NexaChatNative");
         }

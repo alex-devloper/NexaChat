@@ -5,7 +5,18 @@ import { api } from "./api";
 const TOKEN_KEY = "nexachat_fcm_token";
 
 let listenersAttached = false;
-let registrationRequested = false;
+
+function readNativeToken(): string {
+  try {
+    const native = (window as any).NexaChatNative;
+    if (native && typeof native.getFcmToken === "function") {
+      return String(native.getFcmToken() || "");
+    }
+  } catch {
+    // ignore
+  }
+  return "";
+}
 
 export function isNativeApp(): boolean {
   try {
@@ -74,9 +85,19 @@ export async function initNativePush(): Promise<boolean> {
     const perm = await PushNotifications.requestPermissions();
     if (perm.receive !== "granted") return false;
 
-    if (!registrationRequested) {
-      registrationRequested = true;
-      await PushNotifications.register();
+    // Always ask Firebase for the current token. Old tokens can become invalid
+    // after a reinstall or a long time offline.
+    await PushNotifications.register();
+
+    // Also read the token saved by the native side; this works even when the
+    // plugin token event was missed while the app was closed.
+    for (let i = 0; i < 12; i++) {
+      const nativeToken = readNativeToken();
+      if (nativeToken) {
+        localStorage.setItem(TOKEN_KEY, nativeToken);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
     }
 
     await syncNativeToken();
@@ -88,6 +109,17 @@ export async function initNativePush(): Promise<boolean> {
 }
 
 /** Open the phone's notification settings page for this app. */
+export function refreshNativeToken(): void {
+  try {
+    const native = (window as any).NexaChatNative;
+    if (native && typeof native.refreshFcmToken === "function") {
+      native.refreshFcmToken();
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function openNotificationSettings(): void {
   try {
     const native = (window as any).NexaChatNative;
