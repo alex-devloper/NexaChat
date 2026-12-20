@@ -32,3 +32,6 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         sync: false
+      # Firebase service account JSON (same project as google-services.json).
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false

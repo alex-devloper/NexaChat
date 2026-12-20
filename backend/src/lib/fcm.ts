@@ -3,6 +3,7 @@ import { getMessaging } from "firebase-admin/messaging";
 import FcmToken from "../models/FcmToken";
 
 let initialized = false;
+let loggedMissing = false;
 
 function ensureInitialized(): boolean {
   if (initialized) return true;
@@ -11,18 +12,43 @@ function ensureInitialized(): boolean {
     return true;
   }
 
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  const path = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
+  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim();
+  const path = (process.env.FIREBASE_SERVICE_ACCOUNT_PATH || "").trim();
 
   try {
     let creds: any = null;
+
     if (raw) {
-      creds = JSON.parse(raw);
+      // Dashboards often paste the JSON wrapped in quotes, or as base64.
+      const text = raw.replace(/^["']|["']$/g, "");
+      try {
+        creds = JSON.parse(text);
+      } catch {
+        try {
+          creds = JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+        } catch {
+          creds = null;
+        }
+      }
+
+      // Some dashboards turn real newlines into "\n" inside private_key.
+      if (creds && typeof creds.private_key === "string") {
+        creds.private_key = creds.private_key.replace(/\\n/g, "\n");
+      }
     } else if (path) {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       creds = require(path);
     }
-    if (!creds) return false;
+
+    if (!creds || !creds.project_id || !creds.private_key) {
+      if (!loggedMissing) {
+        loggedMissing = true;
+        console.warn(
+          "FCM not configured: set FIREBASE_SERVICE_ACCOUNT_JSON to the Firebase service account JSON."
+        );
+      }
+      return false;
+    }
 
     initializeApp({ credential: cert(creds) });
     initialized = true;
@@ -58,11 +84,18 @@ export async function sendFcmToUser(
   const tokenList = tokens.map((t) => t.token);
 
   try {
-    // WhatsApp-style: always send a data-only message. The Android app then
-    // builds the notification itself, with the right channel and sound, both in
-    // the background and when the app is closed.
+    // Hybrid message:
+    // - The `notification` block lets Android (Google Play services) show the
+    //   alert itself when the app is in the background or closed. This works
+    //   even when the phone's battery saver stops the app from starting.
+    // - The `data` block lets the app show its own in-app banner when it is
+    //   open, and lets a tap open the right chat.
     const result = await getMessaging().sendEachForMulticast({
       tokens: tokenList,
+      notification: {
+        title: payload.title,
+        body: payload.body,
+      },
       data: {
         title: payload.title,
         body: payload.body,
@@ -72,6 +105,11 @@ export async function sendFcmToUser(
       android: {
         priority: "high",
         ttl: 24 * 60 * 60 * 1000,
+        notification: {
+          channelId: "nexachat_messages_high_v2",
+          sound: "default",
+          ...(payload.tag ? { tag: payload.tag } : {}),
+        },
       },
       webpush: {
         headers: { Urgency: "high" },
@@ -82,6 +120,12 @@ export async function sendFcmToUser(
         },
       },
     });
+
+    if (result.failureCount > 0) {
+      console.error(
+        `FCM send failed for ${result.failureCount} of ${tokenList.length} device(s)`
+      );
+    }
 
     result.responses.forEach((resp, idx) => {
       if (!resp.success) {

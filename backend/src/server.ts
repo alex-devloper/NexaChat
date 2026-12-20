@@ -5,6 +5,7 @@ import app from "./app";
 import { connectDB } from "./config/db";
 import { PORT } from "./config/env";
 import { initSocket } from "./socket";
+import { fcmIsConfigured } from "./lib/fcm";
 
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
@@ -53,6 +54,14 @@ async function start() {
   if ((process.env.STORAGE_DRIVER || "local").toLowerCase() === "local") {
     console.log(
       "ℹ️  Media is stored on this machine (backend/uploads). For hosting use STORAGE_DRIVER=s3 or cloudinary so files survive restarts."
+    );
+  }
+
+  if (fcmIsConfigured()) {
+    console.log("✅ FCM push configured");
+  } else {
+    console.warn(
+      "⚠️  FCM push NOT configured — phone notifications will not be sent. Set FIREBASE_SERVICE_ACCOUNT_JSON."
     );
   }
 
