@@ -1784,6 +1784,32 @@ body {
   .ad-slot {
     display: none;
   }
+
+  /* Small banner under the topbar on phones. */
+  .topbar-ad-mobile {
+    display: flex;
+    justify-content: center;
+    padding: 4px 12px;
+    background: #0c0f14;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .topbar-ad-mobile:empty {
+    display: none;
+  }
+
+  .topbar-ad-mobile .ad-slot {
+    display: flex;
+    width: 100%;
+    max-width: 320px;
+    height: 50px;
+    margin: 0;
+  }
+
+  /* Leave room for the ad banner when it is shown. */
+  body:has(.topbar-ad-mobile:not(:empty)) .chat-layout {
+    height: calc(100dvh - 110px);
+  }
 }
 
 .icon-btn {
