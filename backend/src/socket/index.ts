@@ -42,6 +42,22 @@ const setSocketForeground = (
 const userRoom = (userId: string) => `user:${userId}`;
 
 const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/** Attachments, calls, contact cards and locations are not editable text. */
+function isSystemMessageText(text: string): boolean {
+  return [
+    "[file-image]",
+    "[file-video]",
+    "[file-pdf]",
+    "[file-audio]",
+    "[file-doc]",
+    "[file]",
+    "[call]",
+    "[contact]",
+    "[location]",
+  ].some((marker) => text.startsWith(marker));
+}
 
 /** Quick reactions shown first; any other emoji is accepted below. */
 const ALLOWED_REACTIONS = new Set(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
@@ -306,6 +322,7 @@ export function initSocket(server: HttpServer) {
 
     // Abuse protection per connection.
     const messageLimiter = createLimiter(30, 10_000);
+    const editLimiter = createLimiter(20, 10_000);
     const reactionLimiter = createLimiter(60, 10_000);
     const typingLimiter = createLimiter(25, 10_000);
     const callLimiter = createLimiter(40, 60_000);
@@ -752,6 +769,114 @@ export function initSocket(server: HttpServer) {
         io.to(userRoom(toUserId)).emit("stopTyping", {
           fromUserId: userId,
         });
+      }
+    );
+
+    socket.on(
+      "editMessage",
+      async (payload: { messageId?: string; message?: string }) => {
+        try {
+          if (!editLimiter()) return;
+
+          const messageId = String(payload?.messageId || "");
+          const rawText =
+            typeof payload?.message === "string" ? payload.message : "";
+
+          if (!mongoose.isValidObjectId(messageId)) return;
+
+          const message = await Message.findById(messageId);
+          if (!message) return;
+
+          // Only the sender may edit their own message.
+          if (message.sender.toString() !== userId) {
+            socket.emit("messageEditError", {
+              messageId,
+              message: "Only the sender can edit this message",
+            });
+            return;
+          }
+
+          if (message.isDeletedForEveryone) {
+            socket.emit("messageEditError", {
+              messageId,
+              message: "This message was deleted",
+            });
+            return;
+          }
+
+          // 15-minute window is enforced on the server, not just the UI.
+          const ageMs = Date.now() - message.createdAt.getTime();
+          if (ageMs > EDIT_WINDOW_MS) {
+            socket.emit("messageEditError", {
+              messageId,
+              message: "Messages can only be edited within 15 minutes",
+            });
+            return;
+          }
+
+          if (isSystemMessageText(message.message)) {
+            socket.emit("messageEditError", {
+              messageId,
+              message: "This message cannot be edited",
+            });
+            return;
+          }
+
+          const text = cleanString(rawText, MAX_MESSAGE_LENGTH);
+          if (!text) {
+            socket.emit("messageEditError", {
+              messageId,
+              message: "Message cannot be empty",
+            });
+            return;
+          }
+
+          if (hasUnsafeMediaLink(text) || isSystemMessageText(text)) {
+            socket.emit("messageEditError", {
+              messageId,
+              message: "Invalid message content",
+            });
+            return;
+          }
+
+          const editedAt = new Date();
+          message.message = text;
+          message.editedAt = editedAt;
+          await message.save();
+
+          // Keep the chat-list preview correct when the latest message changes.
+          const latest = await Message.findOne({
+            conversation: message.conversation,
+          })
+            .sort({ createdAt: -1, _id: -1 })
+            .select("_id")
+            .lean();
+
+          if (latest && String(latest._id) === String(message._id)) {
+            await Conversation.updateOne(
+              { _id: message.conversation },
+              { $set: { lastMessage: text } }
+            );
+          }
+
+          const out = {
+            messageId: message._id.toString(),
+            conversationId: message.conversation.toString(),
+            text,
+            editedAt,
+          };
+
+          io.to(userRoom(message.sender.toString())).emit(
+            "messageEdited",
+            out
+          );
+          io.to(userRoom(message.receiver.toString())).emit(
+            "messageEdited",
+            out
+          );
+        } catch (err) {
+          console.error("editMessage error:", err);
+        }
       }
     );
 

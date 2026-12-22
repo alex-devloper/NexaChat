@@ -313,6 +313,7 @@ type Msg = {
   isDelivered?: boolean;
   isSeen: boolean;
   seenAt?: string | null;
+  editedAt?: string | null;
 
   // ✅ reply UI info
   replyToText?: string | null;
@@ -407,6 +408,15 @@ const getFullDP = (dp: string) => mediaUrl(dp);
    * =============================================
    */
   const [replyingTo, setReplyingTo] = useState<Msg | null>(null);
+
+  // ✅ message edit state (sender only, within 15 minutes)
+  const [editingMsg, setEditingMsg] = useState<Msg | null>(null);
+  const editBackupRef = useRef<{
+    messageId: string;
+    text: string;
+    editedAt?: string | null;
+  } | null>(null);
+  const chatMessagesRef = useRef<Msg[]>([]);
 
   // ✅ delete menu popup state
   const [deleteMenuMsg, setDeleteMenuMsg] = useState<Msg | null>(null);
@@ -509,6 +519,52 @@ const getFullDP = (dp: string) => mediaUrl(dp);
     return now - created <= 15 * 60 * 1000;
   };
 
+  const isPlainTextMessage = (text: string) =>
+    !text.startsWith(CALL_MARK) &&
+    !text.startsWith(CONTACT_MARK) &&
+    !text.startsWith(LOCATION_MARK) &&
+    !text.startsWith(DOC_MARK) &&
+    !text.startsWith("[file-image]") &&
+    !text.startsWith("[file-video]") &&
+    !text.startsWith("[file-pdf]") &&
+    !text.startsWith("[file-audio]") &&
+    !text.startsWith("[file]");
+
+  // Only your own text messages, within 15 minutes, can be edited.
+  const isEditAllowed = (m: Msg) => {
+    if (!m.self || !m._id || !m.timestamp) return false;
+    if (String(m._id).startsWith("temp-")) return false;
+    if (m.isDeletedForEveryone) return false;
+    if (!isPlainTextMessage(m.text)) return false;
+    return (
+      Date.now() - new Date(m.timestamp).getTime() <= 15 * 60 * 1000
+    );
+  };
+
+  const startEditing = (msg: Msg) => {
+    if (!isEditAllowed(msg)) {
+      pushToast("Messages can only be edited within 15 minutes");
+      return;
+    }
+
+    setEditingMsg(msg);
+    setReplyingTo(null);
+    setDeleteMenuMsg(null);
+    setSelectedFile(null);
+    setMessage(msg.text);
+
+    setTimeout(() => {
+      textAreaRef.current?.focus();
+      autoResizeTextarea();
+    }, 50);
+  };
+
+  const cancelEditing = () => {
+    setEditingMsg(null);
+    setMessage("");
+    setTimeout(() => resetTextareaHeight(), 0);
+  };
+
   const onMsgTouchStart = (e: React.TouchEvent, msg: Msg) => {
     swipeStartXRef.current = e.touches[0].clientX;
     swipeLastXRef.current = e.touches[0].clientX;
@@ -544,6 +600,11 @@ const getFullDP = (dp: string) => mediaUrl(dp);
     const diff = endX - startX;
 
     if (diff > SWIPE_THRESHOLD) {
+      if (editingMsg) {
+        setEditingMsg(null);
+        setMessage("");
+        resetTextareaHeight();
+      }
       setReplyingTo(msg);
       setTimeout(() => textAreaRef.current?.focus(), 50);
     }
@@ -552,6 +613,11 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const cancelReply = () => setReplyingTo(null);
 
   const setReplyFromDesktop = (msg: Msg) => {
+    if (editingMsg) {
+      setEditingMsg(null);
+      setMessage("");
+      resetTextareaHeight();
+    }
     setReplyingTo(msg);
     setTimeout(() => textAreaRef.current?.focus(), 50);
   };
@@ -572,6 +638,10 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   useEffect(() => {
     selectedUserRef.current = selectedUser;
   }, [selectedUser]);
+
+  useEffect(() => {
+    chatMessagesRef.current = chatMessages;
+  }, [chatMessages]);
 
   useEffect(() => {
     // Loading an older page must not yank the view to the bottom.
@@ -764,6 +834,7 @@ const getFullDP = (dp: string) => mediaUrl(dp);
           isDelivered: delivered,
           isSeen: seen,
           seenAt: m.seenAt || null,
+          editedAt: m.editedAt || null,
           status,
 
           replyToText: m.replyText || null,
@@ -840,6 +911,8 @@ const getFullDP = (dp: string) => mediaUrl(dp);
 
     setLastSeen(null);
     setReplyingTo(null);
+    setEditingMsg(null);
+    setMessage("");
     setDeleteMenuMsg(null);
     closeDeleteConfirm();
 
@@ -967,6 +1040,7 @@ if (!isCurrentChat) {
 
             replyToText: data.replyText || null,
             replyToSelf: data.replyToSelf || false,
+            editedAt: null,
             reactions: [],
           },
         ]);
@@ -1125,6 +1199,61 @@ if (!isCurrentChat) {
       }
     };
 
+    const handleMessageEdited = (data: any) => {
+      const messageId = String(data?.messageId || "");
+      if (!messageId) return;
+
+      const text = typeof data?.text === "string" ? data.text : "";
+
+      // Keep the chat-list preview correct when the latest message changes.
+      const currentMsgs = chatMessagesRef.current;
+      const last = currentMsgs[currentMsgs.length - 1];
+      const current = selectedUserRef.current;
+
+      if (text && last && String(last._id) === messageId && current) {
+        setChatList((prev) =>
+          prev.map((chat) =>
+            String(chat.userId) === String(current.userId)
+              ? { ...chat, lastMessage: getLastMessageLabel(text) }
+              : chat
+          )
+        );
+      }
+
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          String(m._id) === messageId
+            ? {
+                ...m,
+                text: text || m.text,
+                editedAt: data?.editedAt || new Date().toISOString(),
+              }
+            : m
+        )
+      );
+
+      if (editBackupRef.current?.messageId === messageId) {
+        editBackupRef.current = null;
+      }
+    };
+
+    const handleMessageEditError = (data: any) => {
+      const messageId = String(data?.messageId || "");
+      pushToast(data?.message || "Could not edit this message");
+
+      const backup = editBackupRef.current;
+      if (!backup || backup.messageId !== messageId) return;
+      editBackupRef.current = null;
+
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          String(m._id) === messageId
+            ? { ...m, text: backup.text, editedAt: backup.editedAt ?? null }
+            : m
+        )
+      );
+    };
+
     const handleMessageReaction = (data: any) => {
       const messageId = String(data?.messageId || "");
       if (!messageId) return;
@@ -1158,6 +1287,8 @@ if (!isCurrentChat) {
     socket.on("stopTyping", handleStopTypingEvent);
 
     socket.on("messageDeleted", handleMessageDeleted);
+    socket.on("messageEdited", handleMessageEdited);
+    socket.on("messageEditError", handleMessageEditError);
 
     // WhatsApp-style call entries saved by the server.
     const handleCallLogged = (data: any) => {
@@ -1229,6 +1360,8 @@ if (!isCurrentChat) {
       socket.off("typing", handleTypingEvent);
       socket.off("stopTyping", handleStopTypingEvent);
       socket.off("messageDeleted", handleMessageDeleted);
+      socket.off("messageEdited", handleMessageEdited);
+      socket.off("messageEditError", handleMessageEditError);
       socket.off("messageReaction", handleMessageReaction);
       socket.off("messageBlocked", handleMessageBlocked);
       socket.off("callLogged", handleCallLogged);
@@ -1316,6 +1449,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     setTypingUserId(null);
     setLastSeen(null);
     setReplyingTo(null);
+    setEditingMsg(null);
+    setMessage("");
     setDeleteMenuMsg(null);
     closeDeleteConfirm();
 
@@ -1552,6 +1687,39 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     }
 
     forceStopTyping();
+
+    // Editing an existing message instead of sending a new one.
+    if (editingMsg) {
+      const messageId = String(editingMsg._id || "");
+      const text = message.trim();
+
+      if (!messageId) return;
+      if (!text) {
+        pushToast("Message cannot be empty");
+        return;
+      }
+
+      editBackupRef.current = {
+        messageId,
+        text: editingMsg.text,
+        editedAt: editingMsg.editedAt ?? null,
+      };
+
+      socket.emit("editMessage", { messageId, message: text });
+
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          String(m._id) === messageId
+            ? { ...m, text, editedAt: new Date().toISOString() }
+            : m
+        )
+      );
+
+      setEditingMsg(null);
+      setMessage("");
+      setTimeout(() => resetTextareaHeight(), 0);
+      return;
+    }
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
@@ -2713,6 +2881,25 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                             Reply
                           </button>
 
+                          {isEditAllowed(m) && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startEditing(m);
+                              }}
+                              style={{
+                                width: "100%",
+                                textAlign: "left",
+                                border: "none",
+                                background: "transparent",
+                                padding: "6px 8px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Edit
+                            </button>
+                          )}
+
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -2784,6 +2971,10 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                           gap: 6,
                         }}
                       >
+                        {m.editedAt && !m.isDeletedForEveryone && (
+                          <span style={{ fontStyle: "italic" }}>edited</span>
+                        )}
+
                         <span>{formatTime(m.timestamp)}</span>
 
                         {m.self && !m.isSeen && (
@@ -2861,6 +3052,56 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                 </div>
               )}
 
+              {/* Editing Preview */}
+              {editingMsg && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: "10px 12px",
+                    borderRadius: 12,
+                    border: "1px solid var(--border)",
+                    background: "var(--surface-2)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, color: "var(--primary)" }}>
+                      Editing message
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "var(--text-muted)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {getReplyPreview(editingMsg.text)}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    title="Cancel edit"
+                    aria-label="Cancel edit"
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      cursor: "pointer",
+                      color: "var(--text-muted)",
+                      display: "inline-flex",
+                    }}
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+              )}
+
              {/* Input Row */}
 <div
   className="chat-input-row"
@@ -2875,17 +3116,20 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     paddingTop: 10,
   }}
 >
-                <AttachMenu
-                  disabled={uploading || iBlockedThem}
-                  onFile={(file, mode) => {
-                    setSelectedFile(file);
-                    setSelectedFileMode(mode);
-                  }}
-                  onContact={() => void openContactPicker()}
-                  onLocation={shareLocation}
-                />
+                {!editingMsg && (
+                  <AttachMenu
+                    disabled={uploading || iBlockedThem}
+                    onFile={(file, mode) => {
+                      setSelectedFile(file);
+                      setSelectedFileMode(mode);
+                    }}
+                    onContact={() => void openContactPicker()}
+                    onLocation={shareLocation}
+                  />
+                )}
 
                 {/* Voice recorder: mic sits in the row, panel floats above it */}
+                {!editingMsg && (
                 <VoiceHoldRecorder
                   onSendUrl={(url: string) => {
                     if (!selectedUser) return;
@@ -2935,6 +3179,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     setReplyingTo(null);
                   }}
                 />
+                )}
 
                 <textarea
                   ref={textAreaRef}
@@ -2945,7 +3190,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                     handleTyping();
                   }}
                   onBlur={() => forceStopTyping()}
-                  placeholder="Type a message…"
+                  placeholder={editingMsg ? "Edit message…" : "Type a message…"}
                   className="composer-input"
                   style={{
                     minHeight: INPUT_HEIGHT,
@@ -2972,13 +3217,13 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                   disabled={uploading || iBlockedThem}
                   className="send-btn"
                   style={{ height: INPUT_HEIGHT, alignSelf: "flex-end" }}
-                  title="Send message"
-                  aria-label="Send message"
+                  title={editingMsg ? "Save changes" : "Send message"}
+                  aria-label={editingMsg ? "Save changes" : "Send message"}
                 >
                   {uploading ? (
                     <span className="send-btn-text">Sending…</span>
                   ) : (
-                    <Icon name="send" size={17} />
+                    <Icon name={editingMsg ? "check" : "send"} size={17} />
                   )}
                 </button>
               </div>

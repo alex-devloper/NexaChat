@@ -10,6 +10,7 @@ export interface IMessage extends Document {
   message: string;
   deliveredAt?: Date | null;
   seenAt?: Date | null;
+  editedAt?: Date | null;
   isDeletedForEveryone: boolean;
   deletedFor: Types.ObjectId[];
   reactions: Reaction[];
@@ -43,6 +44,7 @@ const messageSchema = new Schema<IMessage>(
     message: { type: String, required: true },
     deliveredAt: { type: Date, default: null },
     seenAt: { type: Date, default: null },
+    editedAt: { type: Date, default: null },
     isDeletedForEveryone: { type: Boolean, default: false },
     deletedFor: { type: [Schema.Types.ObjectId], ref: "User", default: [] },
     // One reaction per user per message; a new emoji replaces the old one.
