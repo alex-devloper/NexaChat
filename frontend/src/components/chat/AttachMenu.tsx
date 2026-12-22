@@ -44,12 +44,19 @@ export default function AttachMenu({
       if (event.key === "Escape") setOpen(false);
     };
 
+    const onBackRequest = (event: Event) => {
+      event.preventDefault();
+      setOpen(false);
+    };
+
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("nexa:back-request", onBackRequest);
 
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("nexa:back-request", onBackRequest);
     };
   }, [open]);
 

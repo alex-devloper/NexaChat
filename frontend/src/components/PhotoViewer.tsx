@@ -65,13 +65,20 @@ export default function PhotoViewer() {
       if (event.key === "Escape") close();
     };
 
+    const onBackRequest = (event: Event) => {
+      event.preventDefault();
+      close();
+    };
+
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
+    window.addEventListener("nexa:back-request", onBackRequest);
 
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("nexa:back-request", onBackRequest);
     };
   }, [photo]);
 

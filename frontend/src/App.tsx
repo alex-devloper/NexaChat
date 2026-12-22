@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -19,11 +19,57 @@ import { applySettings } from "./lib/settings";
 import AlertsHost from "./components/AlertsHost";
 import PhotoViewer from "./components/PhotoViewer";
 
+// Pages where back should send the Android app to the background instead of
+// moving to another page.
+const ROOT_BACK_PAGES = new Set([
+  "/",
+  "/chat",
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+]);
+
 function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
   useEffect(() => {
     // Chat wallpaper and other local preferences apply on every page.
     applySettings();
   }, []);
+
+  // Android hardware/gesture back: close overlays first, then go back a page.
+  useEffect(() => {
+    const onNativeBack = () => {
+      const request = new Event("nexa:back-request", { cancelable: true });
+      if (!window.dispatchEvent(request)) return;
+
+      if (!ROOT_BACK_PAGES.has(location.pathname)) {
+        if (location.key !== "default") {
+          navigate(-1);
+        } else {
+          navigate(localStorage.getItem("user") ? "/chat" : "/", {
+            replace: true,
+          });
+        }
+        return;
+      }
+
+      const native = (
+        window as unknown as { NexaChatNative?: { minimizeApp?: () => void } }
+      ).NexaChatNative;
+
+      if (native && typeof native.minimizeApp === "function") {
+        native.minimizeApp();
+      } else if (window.history.length > 1) {
+        window.history.back();
+      }
+    };
+
+    window.addEventListener("nexa:back", onNativeBack);
+    return () => window.removeEventListener("nexa:back", onNativeBack);
+  }, [location.pathname, location.key, navigate]);
 
   return (
     <SocketProvider>

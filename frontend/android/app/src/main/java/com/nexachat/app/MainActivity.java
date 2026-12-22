@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -90,6 +91,26 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Hardware/gesture back goes to the web app first, so it can close an
+        // open chat or modal or go back a page instead of closing the app.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                try {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript(
+                            "window.dispatchEvent(new Event('nexa:back'))",
+                            null
+                        );
+                        return;
+                    }
+                } catch (Exception e) {
+                    // fall back to minimizing below
+                }
+                moveTaskToBack(true);
+            }
+        });
+
         handleOpenIntent(getIntent());
         refreshFcmToken();
 
@@ -131,6 +152,10 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public void refreshFcmToken() {
                     MainActivity.this.refreshFcmToken();
+                }
+                @JavascriptInterface
+                public void minimizeApp() {
+                    runOnUiThread(() -> moveTaskToBack(true));
                 }
                 @JavascriptInterface
                 public String consumePendingUrl() {

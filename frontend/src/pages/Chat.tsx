@@ -1509,6 +1509,52 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // Android back button: close the top overlay, or leave the open chat.
+  useEffect(() => {
+    const onBackRequest = (event: Event) => {
+      if (findOpen) {
+        event.preventDefault();
+        setFindOpen(false);
+        return;
+      }
+      if (deleteMenuMsg) {
+        event.preventDefault();
+        setDeleteMenuMsg(null);
+        return;
+      }
+      if (deleteConfirm.open) {
+        event.preventDefault();
+        closeDeleteConfirm();
+        return;
+      }
+      if (showContactPicker) {
+        event.preventDefault();
+        setShowContactPicker(false);
+        return;
+      }
+      if (chatSettingsOpen) {
+        event.preventDefault();
+        setChatSettingsOpen(false);
+        return;
+      }
+      if (selectedUser) {
+        event.preventDefault();
+        closeChat();
+      }
+    };
+
+    window.addEventListener("nexa:back-request", onBackRequest);
+    return () => window.removeEventListener("nexa:back-request", onBackRequest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    findOpen,
+    deleteMenuMsg,
+    deleteConfirm.open,
+    showContactPicker,
+    chatSettingsOpen,
+    selectedUser,
+  ]);
+
   useEffect(() => {
     const targetId = searchParams.get("user");
     if (!targetId || !userData?.id) return;
