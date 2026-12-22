@@ -4516,3 +4516,191 @@ svg {
   border-radius: 50%;
   background: var(--primary);
 }
+
+/* ---------- Public welcome page ---------- */
+.wl-page {
+  min-height: 100vh;
+  background: #0b0d11;
+  color: var(--text-main);
+  line-height: 1.6;
+}
+
+.wl-nav {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wl-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-main);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.wl-nav-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wl-btn {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+}
+
+.wl-btn-primary {
+  background: var(--primary);
+  color: #04140d;
+}
+
+.wl-btn-ghost {
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  background: transparent;
+}
+
+.wl-page main {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+}
+
+.wl-hero {
+  padding: 48px 0 36px;
+  text-align: center;
+}
+
+.wl-hero h1 {
+  font-size: clamp(28px, 5vw, 44px);
+  line-height: 1.15;
+  margin: 0 0 14px;
+  letter-spacing: -0.02em;
+}
+
+.wl-hero-sub {
+  max-width: 620px;
+  margin: 0 auto 22px;
+  color: var(--text-muted);
+  font-size: 16px;
+}
+
+.wl-hero-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wl-section {
+  padding: 28px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.wl-section h2 {
+  font-size: 22px;
+  margin: 0 0 18px;
+}
+
+.wl-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.wl-grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.wl-card {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.wl-card h3 {
+  font-size: 15.5px;
+  margin: 0 0 8px;
+}
+
+.wl-card p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.wl-card ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.wl-card-pro {
+  border-color: rgba(23, 185, 120, 0.45);
+}
+
+.wl-note {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.wl-steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: 14.5px;
+  display: grid;
+  gap: 10px;
+}
+
+.wl-steps strong {
+  color: var(--text-main);
+}
+
+.wl-faq {
+  display: grid;
+  gap: 16px;
+}
+
+.wl-faq h3 {
+  font-size: 15.5px;
+  margin: 0 0 4px;
+}
+
+.wl-faq p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.wl-faq a,
+.wl-footer a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.wl-footer {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 22px 20px 36px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
