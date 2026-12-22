@@ -91,6 +91,7 @@ export default function CallOverlay({
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const endedRef = useRef(false);
+  const dropTimerRef = useRef<number | null>(null);
 
   const [status, setStatus] = useState<Status>("preparing");
   const [message, setMessage] = useState("");
@@ -206,7 +207,11 @@ export default function CallOverlay({
     const onIce = (data: CallEvent) => {
       if (!matches(data) || !data?.candidate) return;
 
-      remoteTypesRef.current.add(data.candidate.type || "host");
+      remoteTypesRef.current.add(
+        data.candidate.type ||
+          (String(data.candidate.candidate || "").match(/\btyp\s+(\w+)/)?.[1] ??
+            "host")
+      );
 
       if (!pc.remoteDescription) {
         pendingIceRef.current.push(data.candidate);
@@ -362,7 +367,12 @@ export default function CallOverlay({
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
-          const type = event.candidate.type || "host";
+          const type =
+            event.candidate.type ||
+            (String(event.candidate.candidate || "").match(
+              /\btyp\s+(\w+)/
+            )?.[1] ??
+              "host");
           localTypesRef.current.add(type);
           socket.emit("iceCandidate", { callId, candidate: event.candidate });
         } else {
@@ -370,28 +380,52 @@ export default function CallOverlay({
         }
       };
 
+      const clearDropTimer = () => {
+        if (dropTimerRef.current !== null) {
+          window.clearTimeout(dropTimerRef.current);
+          dropTimerRef.current = null;
+        }
+      };
+
+      const dropCall = () => {
+        clearDropTimer();
+        if (endedRef.current) return;
+        console.error("call media path failed", {
+          ice: pc.iceConnectionState,
+          gathering: pc.iceGatheringState,
+          turn: turnRef.current,
+        });
+        socket.emit("callEnded", { callId });
+        setDiagnostic(summarize());
+        finish(
+          turnRef.current
+            ? `Call dropped (ICE ${pc.iceConnectionState}). Please try again.`
+            : "Call dropped: the relay is not set up on the server yet."
+        );
+      };
+
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState;
 
         if (state === "connected") {
+          clearDropTimer();
           setStatus((current) => (current === "ended" ? current : "active"));
           playRemote();
           return;
         }
 
-        if (state === "failed") {
-          console.error("call media path failed", {
-            ice: pc.iceConnectionState,
-            gathering: pc.iceGatheringState,
-            turn: turnRef.current,
-          });
-          socket.emit("callEnded", { callId });
-          setDiagnostic(summarize());
-          finish(
-            turnRef.current
-              ? `Call dropped (ICE ${pc.iceConnectionState}). Please try again.`
-              : "Call dropped: the relay is not set up on the server yet."
-          );
+        // A brief "disconnected" is common on mobile networks and often
+        // recovers by itself. Give it a short grace period before ending.
+        if (state === "disconnected" || state === "failed") {
+          if (dropTimerRef.current !== null) return;
+          const delay = state === "failed" ? 4000 : 8000;
+          dropTimerRef.current = window.setTimeout(() => {
+            if (pc.connectionState === "connected") {
+              clearDropTimer();
+              return;
+            }
+            dropCall();
+          }, delay);
         }
       };
 
@@ -412,6 +446,11 @@ export default function CallOverlay({
       // Never leave a ghost call behind: the server keeps the ring alive until
       // it is told otherwise.
       if (!endedRef.current) socket.emit("callEnded", { callId });
+
+      if (dropTimerRef.current !== null) {
+        window.clearTimeout(dropTimerRef.current);
+        dropTimerRef.current = null;
+      }
 
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;

@@ -14,6 +14,9 @@ const router = Router();
  *   METERED_DOMAIN + METERED_API_KEY            (free 20 GB per month)
  *   CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN
  * With none set, only STUN is returned and calls stay LAN-only.
+ *
+ * Note: the old public "openrelayproject" credentials are discontinued by
+ * Metered, so they are intentionally not used as a fallback.
  */
 
 export type IceServer = {
@@ -144,25 +147,6 @@ async function fetchCloudflare(): Promise<IceServer[]> {
   return Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers];
 }
 
-const OPENRELAY_SERVERS: IceServer[] = [
-  {
-    urls: [
-      "turn:openrelay.metered.ca:80",
-      "turn:openrelay.metered.ca:443",
-      "turn:openrelay.metered.ca:443?transport=tcp",
-      "turns:openrelay.metered.ca:443",
-    ],
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-];
-
-async function fetchOpenRelay(): Promise<IceServer[]> {
-  // Free public test relay (Metered). Used as a fallback so calls work over
-  // mobile data / strict NATs even before a paid TURN provider is configured.
-  return OPENRELAY_SERVERS;
-}
-
 async function loadRelayServers(): Promise<IceServer[]> {
   const providers = [fetchTurnix, fetchMetered, fetchCloudflare];
 
@@ -175,8 +159,10 @@ async function loadRelayServers(): Promise<IceServer[]> {
     }
   }
 
-  // Fall back to the free public relay so internet calls still connect.
-  return fetchOpenRelay();
+  // No relay configured: stay honest instead of handing out dead public
+  // credentials. Calls then work only on the same network (STUN) until a
+  // TURN provider is set in the environment.
+  return [];
 }
 
 /** GET /api/calls/ice — ICE servers for this browser, relay included when configured. */

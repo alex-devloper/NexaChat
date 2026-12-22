@@ -16,21 +16,6 @@ export const STUN_SERVERS: RTCIceServer[] = [
   },
 ];
 
-/** Free public test relay (Metered openrelay) so calls connect over mobile
- *  data / strict NATs even when no TURN provider is configured. */
-export const OPENRELAY_TURN_SERVERS: RTCIceServer[] = [
-  {
-    urls: [
-      "turn:openrelay.metered.ca:80",
-      "turn:openrelay.metered.ca:443",
-      "turn:openrelay.metered.ca:443?transport=tcp",
-      "turns:openrelay.metered.ca:443",
-    ],
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-];
-
 const CONFIGURED_TURN_URLS = String(import.meta.env.VITE_TURN_URL || "")
   .split(",")
   .map((url: string) => url.trim())
@@ -100,7 +85,7 @@ function normalize(servers: unknown): RTCIceServer[] {
 }
 
 export async function getIceServers(): Promise<IceServers> {
-      const fallback = [...STUN_SERVERS, ...OPENRELAY_TURN_SERVERS, ...envTurnServers()];
+      const fallback = [...STUN_SERVERS, ...envTurnServers()];
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 5000);
 
