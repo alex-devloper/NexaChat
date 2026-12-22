@@ -144,6 +144,25 @@ async function fetchCloudflare(): Promise<IceServer[]> {
   return Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers];
 }
 
+const OPENRELAY_SERVERS: IceServer[] = [
+  {
+    urls: [
+      "turn:openrelay.metered.ca:80",
+      "turn:openrelay.metered.ca:443",
+      "turn:openrelay.metered.ca:443?transport=tcp",
+      "turns:openrelay.metered.ca:443",
+    ],
+    username: "openrelayproject",
+    credential: "openrelayproject",
+  },
+];
+
+async function fetchOpenRelay(): Promise<IceServer[]> {
+  // Free public test relay (Metered). Used as a fallback so calls work over
+  // mobile data / strict NATs even before a paid TURN provider is configured.
+  return OPENRELAY_SERVERS;
+}
+
 async function loadRelayServers(): Promise<IceServer[]> {
   const providers = [fetchTurnix, fetchMetered, fetchCloudflare];
 
@@ -156,7 +175,8 @@ async function loadRelayServers(): Promise<IceServer[]> {
     }
   }
 
-  return [];
+  // Fall back to the free public relay so internet calls still connect.
+  return fetchOpenRelay();
 }
 
 /** GET /api/calls/ice — ICE servers for this browser, relay included when configured. */
