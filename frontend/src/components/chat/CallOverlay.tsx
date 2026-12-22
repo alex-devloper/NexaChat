@@ -418,7 +418,7 @@ export default function CallOverlay({
         // recovers by itself. Give it a short grace period before ending.
         if (state === "disconnected" || state === "failed") {
           if (dropTimerRef.current !== null) return;
-          const delay = state === "failed" ? 4000 : 8000;
+          const delay = state === "failed" ? 6000 : 15000;
           dropTimerRef.current = window.setTimeout(() => {
             if (pc.connectionState === "connected") {
               clearDropTimer();

@@ -210,6 +210,7 @@ export default function AlertsHost() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [incoming, setIncoming] = useState<IncomingCall | null>(null);
   const [active, setActive] = useState<ActiveCall | null>(null);
+  const ringtoneStopRef = useRef<(() => void) | null>(null);
 
   const pathRef = useRef(location.pathname);
   const unreadRef = useRef(0);
@@ -420,7 +421,11 @@ export default function AlertsHost() {
     if (!incoming) return;
 
     const stop = startRingtone();
-    return stop;
+    ringtoneStopRef.current = stop;
+    return () => {
+      stop();
+      ringtoneStopRef.current = null;
+    };
   }, [incoming]);
 
   // Auto-decline if nobody picks up within 45 seconds.
@@ -441,6 +446,10 @@ export default function AlertsHost() {
   const acceptCall = () => {
     if (!incoming) return;
 
+    ringtoneStopRef.current?.();
+    ringtoneStopRef.current = null;
+    if ("vibrate" in navigator) navigator.vibrate(0);
+
     setActive({
       callId: incoming.callId,
       peerId: incoming.fromUserId,
@@ -454,6 +463,10 @@ export default function AlertsHost() {
 
   const declineCall = () => {
     if (!incoming) return;
+
+    ringtoneStopRef.current?.();
+    ringtoneStopRef.current = null;
+    if ("vibrate" in navigator) navigator.vibrate(0);
 
     socket?.emit("callRejected", {
       callId: incoming.callId,
