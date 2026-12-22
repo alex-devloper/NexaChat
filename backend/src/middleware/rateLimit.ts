@@ -55,3 +55,12 @@ export const pushLimiter = rateLimit({
   legacyHeaders: false,
   message: tooMany,
 });
+
+/** Native delivery receipts can arrive once per received message. */
+export const deliveryLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: tooMany,
+});

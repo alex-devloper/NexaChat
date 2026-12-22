@@ -75,15 +75,33 @@ public class MainActivity extends BridgeActivity {
         dispatchOpenUrlEvent();
     }
 
+    /** Tells the web app that the app went to background or came back. */
+    private void dispatchWebEvent(String eventName) {
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(
+                    "window.dispatchEvent(new Event('" + eventName + "'))",
+                    null
+                );
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
         NexaChatApp.isForeground = true;
+        dispatchWebEvent("nexa:app-resume");
     }
 
     @Override
     public void onPause() {
         NexaChatApp.isForeground = false;
+        // Send before the WebView pauses, so the server marks the user offline
+        // right away instead of waiting for the socket to time out.
+        dispatchWebEvent("nexa:app-pause");
         super.onPause();
     }
 

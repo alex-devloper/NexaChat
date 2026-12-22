@@ -41,6 +41,108 @@ const setSocketForeground = (
 
 const userRoom = (userId: string) => `user:${userId}`;
 
+let ioInstance: Server | null = null;
+
+const broadcastOnline = () => {
+  ioInstance?.emit(
+    "onlineUsers",
+    Array.from(onlineUsers.keys()).map((userId) => ({ userId }))
+  );
+};
+
+/** Adds the user to the online list and tells everyone right away. */
+async function setUserOnline(userId: string) {
+  if (onlineUsers.has(userId)) return;
+
+  const user = await User.findById(userId).select("name username profilePic");
+  if (!user) return;
+
+  onlineUsers.set(userId, {
+    userId,
+    name: user.name,
+    username: user.username,
+    profilePic: user.profilePic || "",
+  });
+
+  await User.updateOne(
+    { _id: userId },
+    { $set: { isOnline: true, lastSeen: new Date() } }
+  );
+
+  broadcastOnline();
+}
+
+/** Removes the user from the online list as soon as the app is hidden. */
+async function setUserOffline(userId: string) {
+  if (!onlineUsers.has(userId)) return;
+
+  onlineUsers.delete(userId);
+
+  await User.updateOne(
+    { _id: userId },
+    { $set: { isOnline: false, lastSeen: new Date() } }
+  );
+
+  broadcastOnline();
+}
+
+/**
+ * Marks pending messages for this user as delivered and tells each sender,
+ * so their "Sent" mark changes to "Delivered" even when the receiver's chat
+ * is closed. Called from the receiver's socket ack or from FCM delivery.
+ */
+export async function markMessagesDeliveredForUser(
+  userId: string,
+  messageIds?: string[]
+): Promise<void> {
+  const filter: {
+    receiver: mongoose.Types.ObjectId;
+    deliveredAt: null;
+    seenAt: null;
+    _id?: { $in: mongoose.Types.ObjectId[] };
+  } = {
+    receiver: new mongoose.Types.ObjectId(userId),
+    deliveredAt: null,
+    seenAt: null,
+  };
+
+  if (messageIds) {
+    const ids = messageIds
+      .filter((id) => mongoose.isValidObjectId(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    if (!ids.length) return;
+    filter._id = { $in: ids };
+  }
+
+  const pending = await Message.find(filter)
+    .select("_id sender")
+    .limit(300)
+    .lean();
+
+  if (!pending.length) return;
+
+  await Message.updateMany(
+    { _id: { $in: pending.map((m) => m._id) } },
+    { $set: { deliveredAt: new Date() } }
+  );
+
+  const idsBySender = new Map<string, string[]>();
+  for (const m of pending) {
+    const senderId = m.sender.toString();
+    const list = idsBySender.get(senderId) || [];
+    list.push(m._id.toString());
+    idsBySender.set(senderId, list);
+  }
+
+  if (!ioInstance) return;
+
+  for (const [senderId, ids] of idsBySender) {
+    ioInstance
+      .to(userRoom(senderId))
+      .emit("messagesDelivered", { messageIds: ids });
+  }
+}
+
 const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -272,6 +374,8 @@ export function initSocket(server: HttpServer) {
     },
   });
 
+  ioInstance = io;
+
   // ---- Handshake authentication ----
   io.use(async (socket, next) => {
     const token = extractToken(socket);
@@ -312,14 +416,6 @@ export function initSocket(server: HttpServer) {
 
     console.log(`🔌 socket connected user=${userId} id=${socket.id}`);
 
-    // Only user ids are broadcast: names, usernames and profile pictures are
-    // private and are fetched per conversation by the client when needed.
-    const broadcastOnline = () => {
-      io.emit("onlineUsers", Array.from(onlineUsers.keys()).map((userId) => ({
-        userId,
-      })));
-    };
-
     // Abuse protection per connection.
     const messageLimiter = createLimiter(30, 10_000);
     const editLimiter = createLimiter(20, 10_000);
@@ -337,57 +433,15 @@ export function initSocket(server: HttpServer) {
         // Any client-sent userId is ignored; only cosmetic data is read.
         void payload;
 
-        const user = await User.findById(userId).select(
-          "name username profilePic"
-        );
+        const userExists = await User.findById(userId).select("_id");
+        if (!userExists) return;
 
-        if (!user) return;
-
-        onlineUsers.set(userId, {
-          userId,
-          name: user.name,
-          username: user.username,
-          profilePic: user.profilePic || "",
-        });
-
-        user.isOnline = true;
-        user.lastSeen = new Date();
-        await user.save();
-
-        // Messages sent while this user was offline are delivered now. Tell
-        // each sender so their "Sent" mark changes to "Delivered" even when
-        // the chat is closed on this device.
-        const pendingMessages = await Message.find({
-          receiver: new mongoose.Types.ObjectId(userId),
-          deliveredAt: null,
-          seenAt: null,
-        })
-          .select("_id sender")
-          .limit(300)
-          .lean();
-
-        if (pendingMessages.length) {
-          await Message.updateMany(
-            { _id: { $in: pendingMessages.map((m) => m._id) } },
-            { $set: { deliveredAt: new Date() } }
-          );
-
-          const idsBySender = new Map<string, string[]>();
-          for (const m of pendingMessages) {
-            const senderId = m.sender.toString();
-            const list = idsBySender.get(senderId) || [];
-            list.push(m._id.toString());
-            idsBySender.set(senderId, list);
-          }
-
-          for (const [senderId, messageIds] of idsBySender) {
-            io.to(userRoom(senderId)).emit("messagesDelivered", {
-              messageIds,
-            });
-          }
+        // Presence is foreground-only: a minimized app stays connected for
+        // delivery, but it must not look "Online" to other users.
+        if (isUserForeground(userId)) {
+          await setUserOnline(userId);
+          await markMessagesDeliveredForUser(userId);
         }
-
-        broadcastOnline();
 
         // Re-deliver a ring that started while this client was connecting.
         for (const call of activeCalls.values()) {
@@ -407,8 +461,23 @@ export function initSocket(server: HttpServer) {
       }
     });
 
-    socket.on("setAppState", (payload: { foreground?: boolean }) => {
-      setSocketForeground(userId, socket.id, !!payload?.foreground);
+    socket.on("setAppState", async (payload: { foreground?: boolean }) => {
+      const foreground = !!payload?.foreground;
+      setSocketForeground(userId, socket.id, foreground);
+
+      try {
+        if (foreground) {
+          if (isUserForeground(userId)) {
+            await setUserOnline(userId);
+            await markMessagesDeliveredForUser(userId);
+          }
+        } else if (!isUserForeground(userId)) {
+          // Last visible screen went to background: go offline at once.
+          await setUserOffline(userId);
+        }
+      } catch (err) {
+        console.error("setAppState error:", err);
+      }
     });
 
     socket.on(
@@ -539,6 +608,7 @@ export function initSocket(server: HttpServer) {
             url: `/chat?user=${senderId}`,
             tag: `chat-${senderId}`,
             icon: absoluteMediaUrl(sender?.profilePic),
+            messageId: message._id.toString(),
           };
 
           // Browser tabs get web push only when they are not in the foreground.
@@ -568,33 +638,7 @@ export function initSocket(server: HttpServer) {
           : [];
         if (!ids.length) return;
 
-        const pending = await Message.find({
-          _id: { $in: ids },
-          receiver: new mongoose.Types.ObjectId(userId),
-          deliveredAt: null,
-          seenAt: null,
-        })
-          .select("_id sender")
-          .lean();
-
-        if (!pending.length) return;
-
-        await Message.updateMany(
-          { _id: { $in: pending.map((m) => m._id) } },
-          { $set: { deliveredAt: new Date() } }
-        );
-
-        const idsBySender = new Map<string, string[]>();
-        for (const m of pending) {
-          const senderId = m.sender.toString();
-          const list = idsBySender.get(senderId) || [];
-          list.push(m._id.toString());
-          idsBySender.set(senderId, list);
-        }
-
-        for (const [senderId, messageIds] of idsBySender) {
-          io.to(userRoom(senderId)).emit("messagesDelivered", { messageIds });
-        }
+        await markMessagesDeliveredForUser(userId, ids);
       } catch (err) {
         console.error("ackDelivered error:", err);
       }
@@ -1258,26 +1302,22 @@ export function initSocket(server: HttpServer) {
         // This socket is gone, so it can no longer be in the foreground.
         setSocketForeground(userId, socket.id, false);
 
-        // Multiple tabs/devices share one user room: only clean up when the
-        // last connection is gone, otherwise a background tab would kill a
-        // live call.
+        // Multiple tabs/devices share one user room. Only end calls when the
+        // last connection is gone. Presence still goes offline as soon as no
+        // visible screen is left.
         const remaining = await io.in(userRoom(userId)).fetchSockets();
-        if (remaining.length > 0) return;
 
-        for (const call of Array.from(activeCalls.values())) {
-          if (call.fromUserId === userId || call.toUserId === userId) {
-            endActiveCall(call, "disconnected");
+        if (remaining.length === 0) {
+          for (const call of Array.from(activeCalls.values())) {
+            if (call.fromUserId === userId || call.toUserId === userId) {
+              endActiveCall(call, "disconnected");
+            }
           }
         }
 
-        onlineUsers.delete(userId);
-
-        await User.findByIdAndUpdate(userId, {
-          isOnline: false,
-          lastSeen: new Date(),
-        });
-
-        broadcastOnline();
+        if (!isUserForeground(userId)) {
+          await setUserOffline(userId);
+        }
       } catch (err) {
         console.error("disconnect error:", err);
       }

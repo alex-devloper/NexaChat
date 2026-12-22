@@ -6,6 +6,10 @@ import androidx.annotation.NonNull;
 import com.capacitorjs.plugins.pushnotifications.PushNotificationsPlugin;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 public class NexaChatMessagingService extends FirebaseMessagingService {
@@ -13,6 +17,45 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
     private static final String TAG = "NexaChatFCM";
     private static final String PREFS = "nexachat_prefs";
     private static final String KEY_FCM_TOKEN = "fcm_token";
+    private static final String DELIVERED_URL =
+        "https://nexachat-lgfm.onrender.com/api/push/fcm-delivered";
+
+    /** Confirms to the server that this message reached the phone. */
+    private void confirmDelivery(Map<String, String> data) {
+        final String messageId = data != null ? data.get("messageId") : null;
+        if (messageId == null || messageId.isEmpty()) return;
+
+        final String token = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_FCM_TOKEN, "");
+        if (token == null || token.isEmpty()) return;
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(DELIVERED_URL);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+
+                String safeToken = token.replace("\\", "").replace("\"", "");
+                String safeId = messageId.replace("\\", "").replace("\"", "");
+                String body = "{\"token\":\"" + safeToken +
+                    "\",\"messageIds\":[\"" + safeId + "\"]}";
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+                conn.getResponseCode();
+            } catch (Exception e) {
+                Log.w(TAG, "Delivery ack failed", e);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
@@ -20,6 +63,8 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
 
         try {
             Map<String, String> data = remoteMessage.getData();
+            confirmDelivery(data);
+
             RemoteMessage.Notification notification = remoteMessage.getNotification();
 
             String title = notification != null && notification.getTitle() != null

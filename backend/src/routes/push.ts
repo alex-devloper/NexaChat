@@ -4,9 +4,10 @@ import mongoose from "mongoose";
 import PushSubscription from "../models/PushSubscription";
 import FcmToken from "../models/FcmToken";
 import { requireAuth } from "../middleware/auth";
-import { pushLimiter } from "../middleware/rateLimit";
+import { deliveryLimiter, pushLimiter } from "../middleware/rateLimit";
 import { getVapidPublicKey, pushIsConfigured } from "../lib/push";
 import { fcmIsConfigured } from "../lib/fcm";
+import { markMessagesDeliveredForUser } from "../socket";
 import { cleanString } from "../utils/validate";
 
 const router = Router();
@@ -127,6 +128,40 @@ router.post("/fcm-unsubscribe", requireAuth, pushLimiter, async (req, res) => {
   } catch (err) {
     console.error("fcm unsubscribe error:", err);
     return res.status(500).json({ message: "Could not remove FCM token" });
+  }
+});
+
+/**
+ * POST /api/push/fcm-delivered — the phone confirms that a message reached
+ * the device (app open, background or closed). The device is identified by
+ * its FCM token, so no login cookie is needed on the native side.
+ */
+router.post("/fcm-delivered", deliveryLimiter, async (req, res) => {
+  try {
+    const token = cleanString(req.body?.token, 500);
+    const rawIds = Array.isArray(req.body?.messageIds)
+      ? req.body.messageIds
+      : [];
+    const ids = rawIds
+      .map(String)
+      .filter((id: string) => mongoose.isValidObjectId(id))
+      .slice(0, 100);
+
+    if (!token || !ids.length) {
+      return res.status(400).json({ message: "Invalid delivery receipt" });
+    }
+
+    const device = await FcmToken.findOne({ token }).select("user").lean();
+    if (!device) {
+      // Unknown or replaced token: nothing to mark.
+      return res.json({ ok: true });
+    }
+
+    await markMessagesDeliveredForUser(String(device.user), ids);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("fcm delivered error:", err);
+    return res.status(500).json({ message: "Could not save delivery receipt" });
   }
 });
 

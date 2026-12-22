@@ -91,11 +91,12 @@ async function attachListeners(): Promise<void> {
 export async function initNativePush(): Promise<boolean> {
   if (!isNativeApp()) return false;
 
+  let granted = false;
+
   try {
     // Listeners must exist before register(), otherwise the token event can be missed.
     await attachListeners();
 
-    let granted = false;
     try {
       const perm = await PushNotifications.requestPermissions();
       granted = perm.receive === "granted";
@@ -106,8 +107,9 @@ export async function initNativePush(): Promise<boolean> {
     // Trust the phone's real notification setting when the plugin says no.
     const nativeAllowed = readNativePermission();
     if (nativeAllowed === true) granted = true;
-    if (!granted) return false;
 
+    // Register the token even when notifications are turned off, so delivery
+    // receipts (Sent -> Delivered) still work while the app is closed.
     // Always ask Firebase for the current token. Old tokens can become invalid
     // after a reinstall or a long time offline.
     try {
@@ -136,7 +138,7 @@ export async function initNativePush(): Promise<boolean> {
     console.error("Native push init failed:", err);
     return false;
   }
-  return true;
+  return granted;
 }
 
 /** Open the phone's notification settings page for this app. */

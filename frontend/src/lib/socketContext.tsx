@@ -59,7 +59,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     });
 
     // Android WebView keeps the page "visible" while the app is in the
-    // background, so also listen to the native pause/resume events.
+    // background, so the native side also sends nexa:app-pause/resume.
+    // Minimizing the app must show the user offline at once.
     let paused = false;
     const sendAppState = () => {
       s.emit("setAppState", {
@@ -81,13 +82,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       const user = readUser();
       if (!user?.id) return;
 
+      // Send the app state first so the server knows whether this connection
+      // is in the foreground before it decides to mark the user online.
+      sendAppState();
       s.emit("joinUser", {
         userId: user.id,
         name: user.name,
         username: user.username,
         profilePic: user.profilePic,
       });
-      sendAppState();
     };
 
     // Re-announce on every reconnect so the user does not stay "offline".
@@ -97,6 +100,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisibility);
     document.addEventListener("pause", onPause);
     document.addEventListener("resume", onResume);
+    window.addEventListener("nexa:app-pause", onPause);
+    window.addEventListener("nexa:app-resume", onResume);
 
     if (import.meta.env.DEV) {
       // Handy for debugging a bad connection from the console.
@@ -112,6 +117,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       document.removeEventListener("pause", onPause);
       document.removeEventListener("resume", onResume);
+      window.removeEventListener("nexa:app-pause", onPause);
+      window.removeEventListener("nexa:app-resume", onResume);
       s.off("connect", announce);
       setSocket(null);
       s.disconnect();

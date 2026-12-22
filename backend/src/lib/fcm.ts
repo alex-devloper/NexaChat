@@ -70,6 +70,7 @@ export type FcmPayload = {
   url?: string;
   tag?: string;
   icon?: string;
+  messageId?: string;
 };
 
 export async function sendFcmToUser(
@@ -84,32 +85,23 @@ export async function sendFcmToUser(
   const tokenList = tokens.map((t) => t.token);
 
   try {
-    // Hybrid message:
-    // - The `notification` block lets Android (Google Play services) show the
-    //   alert itself when the app is in the background or closed. This works
-    //   even when the phone's battery saver stops the app from starting.
-    // - The `data` block lets the app show its own in-app banner when it is
-    //   open, and lets a tap open the right chat.
+    // Data-only message so the Android app receives it even when the app is
+    // closed (as long as the phone has internet). Our native service then
+    // shows the notification itself and confirms delivery to the server.
+    // When the phone has no internet, FCM keeps the message queued, so the
+    // sender still sees only "Sent" until it reaches the device.
     const result = await getMessaging().sendEachForMulticast({
       tokens: tokenList,
-      notification: {
-        title: payload.title,
-        body: payload.body,
-      },
       data: {
         title: payload.title,
         body: payload.body,
         url: payload.url || "/",
         tag: payload.tag || "",
+        messageId: payload.messageId || "",
       },
       android: {
         priority: "high",
         ttl: 24 * 60 * 60 * 1000,
-        notification: {
-          channelId: "nexachat_messages_high_v2",
-          sound: "default",
-          ...(payload.tag ? { tag: payload.tag } : {}),
-        },
       },
       webpush: {
         headers: { Urgency: "high" },
