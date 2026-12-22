@@ -42,12 +42,10 @@ const CLOUDFLARE_TURN_API_TOKEN = trim(process.env.CLOUDFLARE_TURN_API_TOKEN);
 
 const TURNIX_API_TOKEN = trim(process.env.TURNIX_API_TOKEN);
 
-// A relay credential is reusable, and both providers bill per relayed GB, so
-// one fetch is shared by every user until it nearly expires.
-const CACHE_TTL_MS = 20 * 60 * 1000;
-
-let cached: { expiresAt: number; servers: IceServer[] } | null = null;
-let inFlight: Promise<IceServer[]> | null = null;
+// Turnix credentials are single-purpose: one for each new peer connection.
+// Metered/Cloudflare credentials are also short-lived, so fetch fresh every
+// time instead of sharing one credential across calls or users.
+const CREDENTIAL_TTL_SECONDS = 3600;
 
 const isTurnUrl = (url: unknown) =>
   typeof url === "string" && /^turns?:/i.test(url);
@@ -94,16 +92,19 @@ async function fetchMetered(): Promise<IceServer[]> {
     }));
 }
 
-async function fetchTurnix(): Promise<IceServer[]> {
+async function fetchTurnix(clientIp?: string): Promise<IceServer[]> {
   if (!TURNIX_API_TOKEN) return [];
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${TURNIX_API_TOKEN}`,
+    "Content-Type": "application/json",
+  };
+  if (clientIp) headers["X-TURN-CLIENT-IP"] = clientIp;
 
   const response = await fetch("https://turnix.io/api/v1/credentials/ice", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${TURNIX_API_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ ttl: Math.floor(CACHE_TTL_MS / 1000) + 300 }),
+    headers,
+    body: JSON.stringify({ ttl: CREDENTIAL_TTL_SECONDS }),
     signal: AbortSignal.timeout(6000),
   });
 
@@ -132,7 +133,7 @@ async function fetchCloudflare(): Promise<IceServer[]> {
       },
       // Slightly shorter than the cache so a cached entry never holds an
       // expired credential.
-      body: JSON.stringify({ ttl: Math.floor(CACHE_TTL_MS / 1000) + 300 }),
+      body: JSON.stringify({ ttl: CREDENTIAL_TTL_SECONDS }),
       signal: AbortSignal.timeout(6000),
     }
   );
@@ -147,8 +148,12 @@ async function fetchCloudflare(): Promise<IceServer[]> {
   return Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers];
 }
 
-async function loadRelayServers(): Promise<IceServer[]> {
-  const providers = [fetchTurnix, fetchMetered, fetchCloudflare];
+async function loadRelayServers(clientIp?: string): Promise<IceServer[]> {
+  const providers = [
+    () => fetchTurnix(clientIp),
+    fetchMetered,
+    fetchCloudflare,
+  ];
 
   for (const provider of providers) {
     try {
@@ -166,30 +171,12 @@ async function loadRelayServers(): Promise<IceServer[]> {
 }
 
 /** GET /api/calls/ice — ICE servers for this browser, relay included when configured. */
-router.get("/ice", requireAuth, async (_req, res) => {
-  const now = Date.now();
+router.get("/ice", requireAuth, async (req, res) => {
+  const clientIp = String(req.headers["x-forwarded-for"] || req.ip || "")
+    .split(",")[0]
+    .trim();
 
-  if (cached && cached.expiresAt > now) {
-    return res.json({
-      iceServers: [...STUN_ONLY, ...cached.servers],
-      turn: hasTurn(cached.servers),
-    });
-  }
-
-  if (!inFlight) {
-    inFlight = loadRelayServers()
-      .then((servers) => {
-        if (servers.length) {
-          cached = { expiresAt: Date.now() + CACHE_TTL_MS, servers };
-        }
-        return servers;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-  }
-
-  const servers = await inFlight;
+  const servers = await loadRelayServers(clientIp);
 
   return res.json({
     iceServers: [...STUN_ONLY, ...servers],
