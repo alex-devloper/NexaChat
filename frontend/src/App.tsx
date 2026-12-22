@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
 
 import ProtectedRoute from "./ProtectedRoute";
@@ -14,31 +14,16 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword"; // ✅ ADD
 import { Terms, Privacy, Refund } from "./pages/Legal";
 
-import Splash from "./components/Splash";
 import { SocketProvider } from "./lib/socketContext";
 import { applySettings } from "./lib/settings";
 import AlertsHost from "./components/AlertsHost";
 import PhotoViewer from "./components/PhotoViewer";
 
 function App() {
-  const [loading, setLoading] = useState(true);
-
   useEffect(() => {
     // Chat wallpaper and other local preferences apply on every page.
     applySettings();
   }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setLoading(false);
-    }, 2000);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (loading) {
-    return <Splash />;
-  }
 
   return (
     <SocketProvider>

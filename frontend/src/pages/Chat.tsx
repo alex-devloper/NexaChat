@@ -338,6 +338,8 @@ export default function Chat() {
     }
   })();
 
+  const CHATS_CACHE_KEY = `nexachat_chats_${userData?.id || "guest"}`;
+
 const getFullDP = (dp: string) => mediaUrl(dp);
   const socketRef = useRef<Socket | null>(null);
   const sharedSocket = useSocket();
@@ -345,7 +347,16 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const navigate = useNavigate();
 
   const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
-  const [chatList, setChatList] = useState<ChatItem[]>([]);
+  // Show the last saved chat list at once, then refresh it from the server.
+  const [chatList, setChatList] = useState<ChatItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(`nexachat_chats_${userData?.id || "guest"}`);
+      const cached = raw ? JSON.parse(raw) : [];
+      return Array.isArray(cached) ? cached : [];
+    } catch {
+      return [];
+    }
+  });
   const UNREAD_KEY = "unread_counts";
   const [selectedUser, setSelectedUser] = useState<SelectedUser | null>(null);
 
@@ -795,11 +806,26 @@ const getFullDP = (dp: string) => mediaUrl(dp);
 }));
 
       setChatList(chats);
+      try {
+        localStorage.setItem(CHATS_CACHE_KEY, JSON.stringify(chats));
+      } catch {
+        /* cache is best-effort */
+      }
     } catch (err) {
       // A network blip must not wipe the visible chat list.
       console.log("Chat list load error:", err);
     }
   };
+
+  // Keep the cache fresh when chats change in realtime.
+  useEffect(() => {
+    if (!userData?.id) return;
+    try {
+      localStorage.setItem(CHATS_CACHE_KEY, JSON.stringify(chatList));
+    } catch {
+      /* cache is best-effort */
+    }
+  }, [chatList, userData?.id, CHATS_CACHE_KEY]);
 
   const loadMessages = async (conversationId: string, before?: string) => {
     try {
