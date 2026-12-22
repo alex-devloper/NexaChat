@@ -23,6 +23,7 @@ import { getChatPrefs, setChatPrefs } from "../lib/chatPrefs";
 import { logoutAndRedirect } from "../lib/session";
 import ShareContactModal from "../components/chat/ShareContactModal";
 import type { SharedContact } from "../components/chat/ShareContactModal";
+import UserSearchModal from "../components/chat/UserSearchModal";
 import { getSettings, saveSettings } from "../lib/settings";
 import { isPaid } from "../lib/plan";
 
@@ -376,12 +377,10 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // ✅ SEARCH STATES
-  const [searchText, setSearchText] = useState("");
-  const [searchResult, setSearchResult] = useState<SelectedUser | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [suggestions, setSuggestions] = useState<SelectedUser[]>([]);
-  const [suggestLoading, setSuggestLoading] = useState(false);
+  // ✅ CHAT LIST FILTER (existing chats only)
+  const [chatFilter, setChatFilter] = useState("");
+  // ✅ GLOBAL USER SEARCH MODAL (new users)
+  const [findOpen, setFindOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedUserRef = useRef<SelectedUser | null>(null);
@@ -896,9 +895,7 @@ const getFullDP = (dp: string) => mediaUrl(dp);
     selectedUserRef.current = null;
     setChatMessages([]);
 
-    setSearchResult(null);
-    setSearchText("");
-    setNotFound(false);
+    setChatFilter("");
 
     setSelectedFile(null);
 
@@ -1470,9 +1467,7 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
     
 
-    setSearchResult(null);
-    setSearchText("");
-    setNotFound(false);
+    setChatFilter("");
     setSelectedFile(null);
 
     resetTextareaHeight();
@@ -1480,6 +1475,13 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
 
   // Notification / push deep link: /chat?user=<id> opens that conversation.
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Topbar search icon: /chat?find=1 opens the find-new-users modal.
+  useEffect(() => {
+    if (!searchParams.get("find")) return;
+    setFindOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const targetId = searchParams.get("user");
@@ -1553,74 +1555,6 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
         /* block state is best-effort */
       });
   }, [selectedUser?.userId]);
-
-  // Live username suggestions while typing (debounced).
-  useEffect(() => {
-    const q = searchText.trim();
-
-    if (q.length < 2) {
-      setSuggestions([]);
-      setSuggestLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setSuggestLoading(true);
-
-    const timer = window.setTimeout(() => {
-      api
-        .get("/api/auth/suggest", { params: { q } })
-        .then((res) => {
-          if (cancelled) return;
-          setSuggestions(res.data?.users || []);
-        })
-        .catch(() => {
-          if (!cancelled) setSuggestions([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSuggestLoading(false);
-        });
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [searchText]);
-
-  const clearSearch = () => {
-    setSearchText("");
-    setSuggestions([]);
-    setSearchResult(null);
-    setNotFound(false);
-  };
-
-  const pickSuggestion = (picked: SelectedUser) => {
-    clearSearch();
-    void openChatByUser(picked);
-  };
-
-  const searchUser = async () => {
-    if (!searchText.trim()) return;
-
-    try {
-      const res = await api.get(
-        `/api/auth/search/${encodeURIComponent(searchText.trim())}`
-      );
-
-      setSearchResult({
-        userId: res.data.user.userId,
-        name: res.data.user.name,
-        username: res.data.user.username,
-        profilePic: res.data.user.profilePic || "",
-      });
-
-      setNotFound(false);
-    } catch {
-      setSearchResult(null);
-      setNotFound(true);
-    }
-  };
 
   const uploadFile = async (file: File): Promise<string | null> => {
     try {
@@ -2317,6 +2251,15 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     });
   };
 
+  const filterQuery = chatFilter.trim().toLowerCase();
+  const filteredChats = filterQuery
+    ? chatList.filter((chat) =>
+        `${chat.name || ""} ${chat.username || ""}`
+          .toLowerCase()
+          .includes(filterQuery)
+      )
+    : chatList;
+
   return (
     <>
       {/* In-app alerts */}
@@ -2352,6 +2295,15 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     logoutAndRedirect();
   }}
 />
+      {findOpen && (
+        <UserSearchModal
+          onClose={() => setFindOpen(false)}
+          onPick={(picked) => {
+            setFindOpen(false);
+            void openChatByUser(picked);
+          }}
+        />
+      )}
       <div
         className={`chat-layout${selectedUser ? " chat-open" : ""}`}
         onClick={() => setDeleteMenuMsg(null)}
@@ -2377,129 +2329,41 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
             </button>
           </div>
 
-          {/* SEARCH */}
+          {/* SEARCH CHATS (existing chat list only) */}
           <div className="search-row">
             <input
               className="search-input"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              value={chatFilter}
+              onChange={(e) => setChatFilter(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  clearSearch();
-                  return;
-                }
-
-                if (e.key === "Enter") {
-                  if (suggestions.length > 0) pickSuggestion(suggestions[0]);
-                  else void searchUser();
-                }
+                if (e.key === "Escape") setChatFilter("");
               }}
-              placeholder="Search name or username…"
+              placeholder="Search chats…"
               autoComplete="off"
             />
 
-            <button type="button" className="btn-search" onClick={searchUser}>
-              Search
-            </button>
-          </div>
-
-          {searchText.trim().length >= 2 &&
-            (suggestions.length > 0 || suggestLoading) && (
-              <div className="suggest-list">
-                {suggestions.length === 0 && suggestLoading && (
-                  <div className="suggest-empty">Searching…</div>
-                )}
-
-                {suggestions.map((sug) => (
-                  <button
-                    key={sug.userId}
-                    type="button"
-                    className="suggest-item"
-                    onClick={() => pickSuggestion(sug)}
-                  >
-                    <div className="chat-avatar suggest-avatar">
-                      {sug.profilePic ? (
-                        <img
-                          src={mediaUrl(sug.profilePic)}
-                          alt=""
-                        />
-                      ) : (
-                        <Icon name="user" size={15} />
-                      )}
-                    </div>
-
-                    <div style={{ minWidth: 0, textAlign: "left" }}>
-                      <div className="chat-name">{sug.name}</div>
-                      <div className="chat-head-status">
-                        {sug.username ? `@${sug.username}` : ""}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-
-          {/* ✅✅✅ ONLY CHANGE: SEARCH RESULT DP ADDED */}
-          {searchResult && (
-            <div
-              onClick={() => openChatByUser(searchResult)}
-              className="search-card"
-            >
-              <div
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!searchResult.profilePic) return;
-                  openPhotoViewer(mediaUrl(searchResult.profilePic), searchResult.name);
-                }}
-                title={searchResult.profilePic ? "View photo" : undefined}
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: "50%",
-                  background: "#ddd",
-                  overflow: "hidden",
-                  flexShrink: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
+            {chatFilter && (
+              <button
+                type="button"
+                className="btn-search"
+                onClick={() => setChatFilter("")}
+                aria-label="Clear search"
               >
-               {searchResult.profilePic ? (
-  <img
-    src={mediaUrl(searchResult.profilePic)}
-    alt="dp"
-    style={{
-      width: "100%",
-      height: "100%",
-      objectFit: "cover",
-    }}
-  />
-) : (
-  <Icon name="user" size={16} />
-)}
-              </div>
-
-              <div>
-                <div className="chat-name">{searchResult.name}</div>
-                <div className="chat-head-status">
-                  {searchResult.username ? `@${searchResult.username}` : ""}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {notFound && (
-            <p style={{ color: "var(--danger)", marginTop: 10, fontSize: 13 }}>
-              User not found
-            </p>
-          )}
+                Clear
+              </button>
+            )}
+          </div>
 
           <div className="chat-list-scroll">
             {chatList.length === 0 && (
               <p style={{ color: "var(--text-muted)" }}>No chats yet...</p>
             )}
 
-            {chatList.map((chat) => {
+            {chatList.length > 0 && filteredChats.length === 0 && (
+              <p style={{ color: "var(--text-muted)" }}>No matching chats</p>
+            )}
+
+            {filteredChats.map((chat) => {
               const isOnline = onlineUsers.some((u) => u.userId === chat.userId);
 
               return (

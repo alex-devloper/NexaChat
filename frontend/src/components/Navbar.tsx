@@ -76,6 +76,16 @@ export default function Navbar({ onLogout }: Props) {
           <button
             type="button"
             className="icon-btn"
+            onClick={() => navigate("/chat?find=1")}
+            title="Find new users"
+            aria-label="Find new users"
+          >
+            <Icon name="search" />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn"
             onClick={() => navigate("/settings")}
             title="Settings"
             aria-label="Settings"
