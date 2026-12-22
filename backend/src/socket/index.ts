@@ -16,6 +16,7 @@ type OnlineUser = {
   name: string;
   username: string;
   profilePic: string;
+  showLastSeen: boolean;
 };
 
 const onlineUsers = new Map<string, OnlineUser>();
@@ -46,22 +47,41 @@ let ioInstance: Server | null = null;
 const broadcastOnline = () => {
   ioInstance?.emit(
     "onlineUsers",
-    Array.from(onlineUsers.keys()).map((userId) => ({ userId }))
+    Array.from(onlineUsers.values())
+      // "Hide last seen" also hides presence, like WhatsApp.
+      .filter((user) => user.showLastSeen !== false)
+      .map((user) => ({ userId: user.userId }))
   );
 };
+
+/** Keeps the online list in sync when a user changes "Show last seen". */
+export function updateOnlinePrivacy(userId: string, showLastSeen: boolean) {
+  const existing = onlineUsers.get(userId);
+  if (!existing) return;
+  existing.showLastSeen = showLastSeen;
+  broadcastOnline();
+}
 
 /** Adds the user to the online list and tells everyone right away. */
 async function setUserOnline(userId: string) {
   if (onlineUsers.has(userId)) return;
 
-  const user = await User.findById(userId).select("name username profilePic");
+  const user = await User.findById(userId).select(
+    "name username profilePic showLastSeen"
+  );
   if (!user) return;
+
+  // The app may have gone to the background while the DB lookup was running.
+  // Never add a hidden app to the online list.
+  if (!isUserForeground(userId)) return;
+  if (onlineUsers.has(userId)) return;
 
   onlineUsers.set(userId, {
     userId,
     name: user.name,
     username: user.username,
     profilePic: user.profilePic || "",
+    showLastSeen: user.showLastSeen !== false,
   });
 
   await User.updateOne(
@@ -74,16 +94,14 @@ async function setUserOnline(userId: string) {
 
 /** Removes the user from the online list as soon as the app is hidden. */
 async function setUserOffline(userId: string) {
-  if (!onlineUsers.has(userId)) return;
-
-  onlineUsers.delete(userId);
+  const wasOnline = onlineUsers.delete(userId);
 
   await User.updateOne(
     { _id: userId },
     { $set: { isOnline: false, lastSeen: new Date() } }
   );
 
-  broadcastOnline();
+  if (wasOnline) broadcastOnline();
 }
 
 /**

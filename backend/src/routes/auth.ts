@@ -168,7 +168,8 @@ router.post("/login", loginLimiter, async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    user.isOnline = true;
+    // Presence is set by the socket only, so a login that never connects
+    // (or an app closed right away) cannot show a stale "Online".
     user.lastSeen = new Date();
     await user.save();
 
@@ -507,6 +508,10 @@ router.post("/change-password", requireAuth, authLimiter, async (req, res) => {
     user.password = await bcrypt.hash(newPassword, 10);
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
+
+    // Old tokens are invalid now, so give this device a fresh session token.
+    const token = signToken(user._id.toString(), user.tokenVersion);
+    res.cookie(AUTH_COOKIE, token, authCookieOptions());
 
     return res.json({ message: "✅ Password changed successfully" });
   } catch (err) {

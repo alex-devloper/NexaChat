@@ -47,6 +47,8 @@ function readNativePermission(): boolean | null {
 }
 
 export async function syncNativeToken(): Promise<void> {
+  // The user turned background alerts off inside the app: stay unsubscribed.
+  if (localStorage.getItem("nexachat_alerts") === "0") return;
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) return;
   try {

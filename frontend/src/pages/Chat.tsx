@@ -407,6 +407,8 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const skipScrollRef = useRef(false);
+  // Drops a slow message response when the user switched to another chat.
+  const loadSeqRef = useRef(0);
   const lastTypingEmitRef = useRef(0);
 
   // ✅✅✅ force rerender so "Seen X minutes ago" updates realtime
@@ -828,6 +830,7 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   }, [chatList, userData?.id, CHATS_CACHE_KEY]);
 
   const loadMessages = async (conversationId: string, before?: string) => {
+    const seq = before ? loadSeqRef.current : ++loadSeqRef.current;
     try {
       if (before) setLoadingOlder(true);
 
@@ -835,6 +838,9 @@ const getFullDP = (dp: string) => mediaUrl(dp);
         `/api/messages/conversation/${conversationId}`,
         { params: before ? { before, limit: 50 } : { limit: 50 } }
       );
+
+      // The chat changed while this page was loading: ignore the old answer.
+      if (!before && seq !== loadSeqRef.current) return;
 
       const formatted: Msg[] = (res.data.messages || []).map((m: any) => {
         const sender = m.sender?.toString?.() ?? m.sender ?? "";
@@ -896,7 +902,7 @@ const getFullDP = (dp: string) => mediaUrl(dp);
       console.log("Load messages error:", err);
 
       // Keep whatever is already on screen when an older page fails.
-      if (!before) setChatMessages([]);
+      if (!before && seq === loadSeqRef.current) setChatMessages([]);
     } finally {
       if (before) setLoadingOlder(false);
     }
@@ -917,6 +923,7 @@ const getFullDP = (dp: string) => mediaUrl(dp);
     const socket = socketRef.current;
     socket?.emit("chatClose", { viewerId: userData.id });
 
+    loadSeqRef.current += 1;
     setSelectedUser(null);
     selectedUserRef.current = null;
     setChatMessages([]);
@@ -1993,15 +2000,20 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
   const deleteForMe = (msg: Msg) => {
     if (!msg._id || !selectedUser) return;
 
-    socketRef.current?.emit("deleteMessage", {
-      messageId: msg._id,
-      userId: userData.id,
-      otherUserId: selectedUser.userId,
-      deleteForEveryone: false,
-    });
+    const id = String(msg._id);
+
+    // A message that never reached the server only exists on this screen.
+    if (!id.startsWith("temp-")) {
+      socketRef.current?.emit("deleteMessage", {
+        messageId: id,
+        userId: userData.id,
+        otherUserId: selectedUser.userId,
+        deleteForEveryone: false,
+      });
+    }
 
     setChatMessages((prev) =>
-      prev.filter((m) => String(m._id) !== String(msg._id))
+      prev.filter((m) => String(m._id) !== id)
     );
   };
 

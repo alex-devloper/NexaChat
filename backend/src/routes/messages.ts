@@ -162,7 +162,7 @@ router.get("/export/:otherUserId", requireAuth, async (req, res) => {
     const lines = messages.map((m: any) => {
       const when = new Date(m.createdAt).toLocaleString();
       const who = String(m.sender) === req.userId ? me.name || "Me" : otherName;
-      return `[${when}] ${who}: ${String(m.text || "")}`;
+      return `[${when}] ${who}: ${String(m.message || "")}`;
     });
 
     const body =

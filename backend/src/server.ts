@@ -6,6 +6,7 @@ import { connectDB } from "./config/db";
 import { PORT } from "./config/env";
 import { initSocket } from "./socket";
 import { fcmIsConfigured } from "./lib/fcm";
+import User from "./models/User";
 
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
@@ -47,7 +48,18 @@ async function start() {
   // port closed, so every request hung and the app only said "login failed".
   await new Promise<void>((resolve) => server.listen(PORT, resolve));
 
-  waitForDatabase().then(() => console.log("✅ MongoDB connected"));
+  waitForDatabase().then(async () => {
+    // A restart clears the in-memory online list, so old DB flags are stale.
+    try {
+      await User.updateMany(
+        { isOnline: true },
+        { $set: { isOnline: false } }
+      );
+    } catch {
+      /* presence will correct itself on the next connect */
+    }
+    console.log("✅ MongoDB connected");
+  });
 
   console.log(`🚀 NexaChat API + Socket.IO on http://localhost:${PORT}`);
 

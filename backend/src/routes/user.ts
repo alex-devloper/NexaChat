@@ -5,7 +5,9 @@ import User, { toPublicUser } from "../models/User";
 import Message from "../models/Message";
 import Conversation from "../models/Conversation";
 import PushSubscription from "../models/PushSubscription";
+import FcmToken from "../models/FcmToken";
 import Report from "../models/Report";
+import { updateOnlinePrivacy } from "../socket";
 import { requireAuth } from "../middleware/auth";
 import { authLimiter } from "../middleware/rateLimit";
 import { isBusinessPlan } from "../lib/plans";
@@ -229,6 +231,10 @@ router.put("/update/:id", requireAuth, async (req, res) => {
 
     if (!user) return res.status(404).json({ message: "User not found" });
 
+    if (updates.showLastSeen !== undefined) {
+      updateOnlinePrivacy(req.userId, user.showLastSeen !== false);
+    }
+
     return res.json({ user: toPublicUser(user) });
   } catch (err) {
     console.error("update user error:", err);
@@ -349,6 +355,7 @@ router.delete("/account", requireAuth, authLimiter, async (req, res) => {
 
     await Message.deleteMany({ $or: [{ sender: userId }, { receiver: userId }] });
     await PushSubscription.deleteMany({ user: userId });
+    await FcmToken.deleteMany({ user: userId });
     await Report.deleteMany({ reporter: userId });
     await User.updateMany(
       { blocked: userId },
