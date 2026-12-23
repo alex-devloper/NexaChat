@@ -211,6 +211,8 @@ type ActiveCall = {
   answered: boolean;
   answeredAt?: number;
   timeout: ReturnType<typeof setTimeout> | null;
+  // Caller ICE candidates held while the receiver is still ringing.
+  queuedCandidates: unknown[];
 };
 
 type CallOutcome = "answered" | "missed" | "declined" | "cancelled";
@@ -234,6 +236,12 @@ function callLabel(text: string): string {
 
 /** Live calls, so a reconnecting or newly opened app still gets the ring. */
 const activeCalls = new Map<string, ActiveCall>();
+
+// A brief socket drop on mobile networks must not kill a live call: WebRTC
+// media keeps flowing while signaling reconnects. Calls are ended only when
+// the user still has no socket after this grace period.
+const callDropTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const CALL_DISCONNECT_GRACE_MS = 12_000;
 
 const MAX_MESSAGE_LENGTH = LIMITS.message;
 const MAX_SDP_JSON_LENGTH = 20_000;
@@ -433,6 +441,17 @@ export function initSocket(server: HttpServer) {
     socket.join(userRoom(userId));
 
     console.log(`🔌 socket connected user=${userId} id=${socket.id}`);
+
+    // Reachable again: cancel any call drop that was waiting for this
+    // reconnect.
+    for (const call of activeCalls.values()) {
+      if (call.fromUserId !== userId && call.toUserId !== userId) continue;
+      const timer = callDropTimers.get(call.callId);
+      if (timer) {
+        clearTimeout(timer);
+        callDropTimers.delete(call.callId);
+      }
+    }
 
     // Abuse protection per connection.
     const messageLimiter = createLimiter(30, 10_000);
@@ -1088,6 +1107,11 @@ export function initSocket(server: HttpServer) {
 
     const endActiveCall = (call: ActiveCall, reason: string) => {
       if (call.timeout) clearTimeout(call.timeout);
+      const dropTimer = callDropTimers.get(call.callId);
+      if (dropTimer) {
+        clearTimeout(dropTimer);
+        callDropTimers.delete(call.callId);
+      }
       activeCalls.delete(call.callId);
 
       const outcome: CallOutcome = call.answered
@@ -1199,6 +1223,7 @@ export function initSocket(server: HttpServer) {
             callerPic: caller?.profilePic || "",
             answered: false,
             timeout: null,
+            queuedCandidates: [],
           };
 
           activeCalls.set(callId, call);
@@ -1266,7 +1291,62 @@ export function initSocket(server: HttpServer) {
           answer: payload.answer,
         });
 
+        // The receiver's call screen only exists after this answer, so the
+        // caller's ICE candidates from the ring time were held back. Send
+        // them now, otherwise the receiver has the offer but none of the
+        // caller's network paths.
+        const queued = call.queuedCandidates;
+        call.queuedCandidates = [];
+        for (const candidate of queued) {
+          io.to(userRoom(call.toUserId)).emit("iceCandidate", {
+            callId: call.callId,
+            fromUserId: call.fromUserId,
+            candidate,
+          });
+        }
+
         console.log(`✅ call ${call.callId} answered`);
+      }
+    );
+
+    // ICE restart: when the network path breaks mid-call, one side sends a
+    // fresh offer and the other side answers. The server only relays.
+    const renegotiateLimiter = createLimiter(20, 60_000);
+
+    socket.on(
+      "callRenegotiate",
+      (payload: { callId?: string; offer?: unknown }) => {
+        if (!renegotiateLimiter()) return;
+        const call = activeCalls.get(String(payload?.callId || ""));
+        if (!call || !call.answered) return;
+        if (userId !== call.fromUserId && userId !== call.toUserId) return;
+        if (!isSdpPayload(payload?.offer)) return;
+
+        io.to(userRoom(otherSideOf(call, userId))).emit("callRenegotiated", {
+          callId: call.callId,
+          fromUserId: userId,
+          offer: payload.offer,
+        });
+      }
+    );
+
+    socket.on(
+      "callRenegotiateAnswer",
+      (payload: { callId?: string; answer?: unknown }) => {
+        if (!renegotiateLimiter()) return;
+        const call = activeCalls.get(String(payload?.callId || ""));
+        if (!call || !call.answered) return;
+        if (userId !== call.fromUserId && userId !== call.toUserId) return;
+        if (!isSdpPayload(payload?.answer)) return;
+
+        io.to(userRoom(otherSideOf(call, userId))).emit(
+          "callRenegotiatedAnswer",
+          {
+            callId: call.callId,
+            fromUserId: userId,
+            answer: payload.answer,
+          }
+        );
       }
     );
 
@@ -1278,6 +1358,16 @@ export function initSocket(server: HttpServer) {
         const call = activeCalls.get(String(payload?.callId || ""));
         if (!call || !payload?.candidate) return;
         if (userId !== call.fromUserId && userId !== call.toUserId) return;
+
+        // Before the receiver accepts there is no call screen yet to listen
+        // for candidates, so hold the caller's candidates here. They are
+        // flushed when callAnswer arrives.
+        if (!call.answered && userId === call.fromUserId) {
+          if (call.queuedCandidates.length < 200) {
+            call.queuedCandidates.push(payload.candidate);
+          }
+          return;
+        }
 
         io.to(userRoom(otherSideOf(call, userId))).emit("iceCandidate", {
           callId: call.callId,
@@ -1320,16 +1410,30 @@ export function initSocket(server: HttpServer) {
         // This socket is gone, so it can no longer be in the foreground.
         setSocketForeground(userId, socket.id, false);
 
-        // Multiple tabs/devices share one user room. Only end calls when the
-        // last connection is gone. Presence still goes offline as soon as no
-        // visible screen is left.
+        // Multiple tabs/devices share one user room. Presence goes offline as
+        // soon as no visible screen is left, but calls get a short grace
+        // period: a phone switching networks reconnects within seconds while
+        // the media path can keep flowing. A new socket cancels the timer.
         const remaining = await io.in(userRoom(userId)).fetchSockets();
 
         if (remaining.length === 0) {
           for (const call of Array.from(activeCalls.values())) {
-            if (call.fromUserId === userId || call.toUserId === userId) {
-              endActiveCall(call, "disconnected");
-            }
+            if (call.fromUserId !== userId && call.toUserId !== userId) continue;
+            if (callDropTimers.has(call.callId)) continue;
+
+            const callId = call.callId;
+            const timer = setTimeout(() => {
+              callDropTimers.delete(callId);
+              const live = activeCalls.get(callId);
+              if (!live) return;
+
+              const sockets = io.sockets.adapter.rooms.get(userRoom(userId));
+              if (sockets && sockets.size > 0) return;
+
+              endActiveCall(live, "disconnected");
+            }, CALL_DISCONNECT_GRACE_MS);
+
+            callDropTimers.set(callId, timer);
           }
         }
 

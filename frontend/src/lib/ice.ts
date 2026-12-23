@@ -77,11 +77,24 @@ function normalize(servers: unknown): RTCIceServer[] {
         server && server.urls && (Array.isArray(server.urls) || server.urls)
       );
     })
-    .map((server) => ({
-      urls: server.urls,
-      ...(server.username ? { username: server.username } : {}),
-      ...(server.credential ? { credential: server.credential } : {}),
-    }));
+    .map((server) => {
+      const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+      const turnUrls = urls.filter((url) => /^turns?:/i.test(url));
+      const otherUrls = urls.filter((url) => !/^turns?:/i.test(url));
+
+      // Some providers hand out UDP-only TURN URLs. Many mobile networks
+      // block UDP, so add the TCP/TLS transports of the same host too.
+      const expanded =
+        turnUrls.length && server.username && server.credential
+          ? [...new Set([...turnUrls, ...expandTurnUrls(turnUrls)])]
+          : urls;
+
+      return {
+        urls: [...otherUrls, ...expanded],
+        ...(server.username ? { username: server.username } : {}),
+        ...(server.credential ? { credential: server.credential } : {}),
+      };
+    });
 }
 
 export async function getIceServers(): Promise<IceServers> {

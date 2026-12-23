@@ -25,6 +25,7 @@ type CallEvent = {
   callId?: string;
   candidate?: RTCIceCandidateInit & { type?: string };
   answer?: RTCSessionDescriptionInit;
+  offer?: RTCSessionDescriptionInit;
   reason?: string;
 };
 
@@ -92,6 +93,7 @@ export default function CallOverlay({
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const endedRef = useRef(false);
   const dropTimerRef = useRef<number | null>(null);
+  const restartAttemptsRef = useRef(0);
 
   const [status, setStatus] = useState<Status>("preparing");
   const [message, setMessage] = useState("");
@@ -245,6 +247,32 @@ export default function CallOverlay({
       if (matches(data)) finish(data?.reason || "Call failed");
     };
 
+    // ICE restart from the caller after a network path change.
+    const onRenegotiated = async (data: CallEvent) => {
+      if (direction !== "incoming" || !matches(data) || !data?.offer) return;
+
+      try {
+        await pc.setRemoteDescription(data.offer);
+        await flushIce();
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit("callRenegotiateAnswer", { callId, answer });
+      } catch (err) {
+        console.error("could not answer ICE restart", err);
+      }
+    };
+
+    const onRenegotiatedAnswer = async (data: CallEvent) => {
+      if (direction !== "outgoing" || !matches(data) || !data?.answer) return;
+
+      try {
+        await pc.setRemoteDescription(data.answer);
+        await flushIce();
+      } catch (err) {
+        console.error("could not apply ICE restart answer", err);
+      }
+    };
+
     socket.on("callRinging", onRinging);
     socket.on("callAnswered", onAnswered);
     socket.on("iceCandidate", onIce);
@@ -252,6 +280,8 @@ export default function CallOverlay({
     socket.on("callEnded", onEnded);
     socket.on("callBusy", onBusy);
     socket.on("callFailed", onFailed);
+    socket.on("callRenegotiated", onRenegotiated);
+    socket.on("callRenegotiatedAnswer", onRenegotiatedAnswer);
 
     const start = async () => {
       try {
@@ -387,11 +417,17 @@ export default function CallOverlay({
         }
       };
 
+      const isConnected = () =>
+        pc.connectionState === "connected" ||
+        pc.iceConnectionState === "connected" ||
+        pc.iceConnectionState === "completed";
+
       const dropCall = () => {
         clearDropTimer();
         if (endedRef.current) return;
         console.error("call media path failed", {
           ice: pc.iceConnectionState,
+          connection: pc.connectionState,
           gathering: pc.iceGatheringState,
           turn: turnRef.current,
         });
@@ -404,28 +440,65 @@ export default function CallOverlay({
         );
       };
 
+      function armDropTimer(delay: number) {
+        clearDropTimer();
+        dropTimerRef.current = window.setTimeout(() => {
+          dropTimerRef.current = null;
+          if (endedRef.current || isConnected()) return;
+
+          if (direction === "outgoing" && restartAttemptsRef.current < 2) {
+            void restartIce();
+            return;
+          }
+
+          dropCall();
+        }, delay);
+      }
+
+      // The caller sends a fresh offer (ICE restart) when the network path
+      // breaks, for example when a phone moves from Wi-Fi to mobile data.
+      const restartIce = async () => {
+        if (endedRef.current || isConnected()) return;
+        if (restartAttemptsRef.current >= 2) {
+          dropCall();
+          return;
+        }
+        restartAttemptsRef.current += 1;
+
+        try {
+          pc.restartIce();
+          const offer = await pc.createOffer({ iceRestart: true });
+          await pc.setLocalDescription(offer);
+          socket.emit("callRenegotiate", { callId, offer });
+        } catch (err) {
+          console.error("ICE restart failed", err);
+          dropCall();
+          return;
+        }
+
+        armDropTimer(10_000);
+      };
+
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState;
 
         if (state === "connected") {
           clearDropTimer();
+          restartAttemptsRef.current = 0;
           setStatus((current) => (current === "ended" ? current : "active"));
           playRemote();
           return;
         }
 
-        // A brief "disconnected" is common on mobile networks and often
-        // recovers by itself. Give it a short grace period before ending.
-        if (state === "disconnected" || state === "failed") {
-          if (dropTimerRef.current !== null) return;
-          const delay = state === "failed" ? 6000 : 15000;
-          dropTimerRef.current = window.setTimeout(() => {
-            if (pc.connectionState === "connected") {
-              clearDropTimer();
-              return;
-            }
-            dropCall();
-          }, delay);
+        // Mobile networks drop and recover paths often. Wait before reacting,
+        // and let the caller try an ICE restart before ending the call. The
+        // receiver waits longer for that restart offer to arrive.
+        if (state === "disconnected") {
+          if (dropTimerRef.current === null) {
+            armDropTimer(direction === "outgoing" ? 8_000 : 25_000);
+          }
+        } else if (state === "failed") {
+          armDropTimer(direction === "outgoing" ? 1_200 : 18_000);
         }
       };
 
@@ -442,6 +515,8 @@ export default function CallOverlay({
       socket.off("callEnded", onEnded);
       socket.off("callBusy", onBusy);
       socket.off("callFailed", onFailed);
+      socket.off("callRenegotiated", onRenegotiated);
+      socket.off("callRenegotiatedAnswer", onRenegotiatedAnswer);
 
       // Never leave a ghost call behind: the server keeps the ring alive until
       // it is told otherwise.

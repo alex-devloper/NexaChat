@@ -52,8 +52,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    // Default transports: WebSocket when available, HTTP polling as a
+    // fallback on networks that block WebSocket.
     const s = io(API_URL, {
-      transports: ["websocket"],
       withCredentials: true,
       auth: {},
     });
