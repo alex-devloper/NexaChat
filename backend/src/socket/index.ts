@@ -243,6 +243,27 @@ const activeCalls = new Map<string, ActiveCall>();
 const callDropTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const CALL_DISCONNECT_GRACE_MS = 12_000;
 
+// Set inside initSocket; lets the REST push routes end a call that the
+// receiver declined from the phone notification while the app was closed.
+let declineCallHandler: ((callId: string, userId: string) => boolean) | null =
+  null;
+
+/** The callee phone confirmed the call push and is ringing. */
+export function markCallRinging(callId: string, userId: string): boolean {
+  const call = activeCalls.get(callId);
+  if (!call || call.toUserId !== userId || call.answered) return false;
+  ioInstance?.to(userRoom(call.fromUserId)).emit("callRinging", {
+    callId,
+    ringing: true,
+  });
+  return true;
+}
+
+/** The callee declined from the phone notification (app closed). */
+export function declineCallFromDevice(callId: string, userId: string): boolean {
+  return declineCallHandler ? declineCallHandler(callId, userId) : false;
+}
+
 const MAX_MESSAGE_LENGTH = LIMITS.message;
 const MAX_SDP_JSON_LENGTH = 20_000;
 
@@ -1134,6 +1155,19 @@ export function initSocket(server: HttpServer) {
       });
     };
 
+    declineCallHandler = (callId, calleeId) => {
+      const call = activeCalls.get(callId);
+      if (!call || call.toUserId !== calleeId || call.answered) return false;
+      if (call.timeout) clearTimeout(call.timeout);
+      io.to(userRoom(call.fromUserId)).emit("callRejected", {
+        callId: call.callId,
+        fromUserId: calleeId,
+        reason: "declined",
+      });
+      endActiveCall(call, "declined");
+      return true;
+    };
+
     socket.on(
       "callUser",
       async (payload: {
@@ -1241,7 +1275,17 @@ export function initSocket(server: HttpServer) {
             endActiveCall(live, "no-answer");
           }, RING_TIMEOUT_MS);
 
-          socket.emit("callRinging", { callId });
+          // "Ringing" only when the receiver device can actually be reached.
+          // A live socket means the phone is connected; a closed app confirms
+          // ringing through the FCM receipt (POST /api/push/call-ringing).
+          // With no data the caller stays on "Calling…" until the timeout.
+          const receiverSockets = await io
+            .in(userRoom(toUserId))
+            .fetchSockets();
+          socket.emit("callRinging", {
+            callId,
+            ringing: receiverSockets.length > 0,
+          });
           io.to(userRoom(toUserId)).emit("incomingCall", ringPayload(call));
 
           console.log(
@@ -1251,13 +1295,20 @@ export function initSocket(server: HttpServer) {
           );
 
           // Always push: the receiver may be backgrounded, on another page,
-          // or on a device whose socket dropped.
+          // or on a device whose socket dropped. A short TTL stops a stale
+          // call from ringing after it has already timed out.
           const callPush = {
             title: `Incoming ${call.callType} call`,
             body: `${call.callerName} is calling you`,
             url: `/chat?user=${userId}`,
             tag: `call-${callId}`,
             icon: absoluteMediaUrl(call.callerPic),
+            type: "call",
+            callId,
+            callType: call.callType,
+            fromUserId: userId,
+            fromName: call.callerName,
+            ttlMs: RING_TIMEOUT_MS,
           };
           if (!isUserForeground(toUserId)) {
             void sendPushToUser(toUserId, callPush).catch(() => {});

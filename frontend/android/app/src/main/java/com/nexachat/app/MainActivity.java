@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     private static final String PREFS = "nexachat_prefs";
     private static final String KEY_FCM_TOKEN = "fcm_token";
     private static final String KEY_PENDING_URL = "pending_url";
+    private static final String KEY_PENDING_END_CALL = "pending_end_call";
 
     private void refreshFcmToken() {
         try {
@@ -51,6 +52,16 @@ public class MainActivity extends BridgeActivity {
                 .putString(KEY_PENDING_URL, url)
                 .apply();
             intent.removeExtra("url");
+        }
+
+        // "End call" from the ongoing-call notification.
+        if (intent.getBooleanExtra("endCall", false)) {
+            getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_PENDING_END_CALL, System.currentTimeMillis())
+                .apply();
+            intent.removeExtra("endCall");
+            dispatchWebEvent("nexa:end-call");
         }
     }
 
@@ -95,6 +106,8 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         NexaChatApp.isForeground = true;
+        // The in-app call screen takes over ringing once the app is visible.
+        NotificationHelper.cancelIncomingCall(this);
         dispatchWebEvent("nexa:app-resume");
     }
 
@@ -219,6 +232,51 @@ public class MainActivity extends BridgeActivity {
                             // ignore
                         }
                     });
+                }
+                @JavascriptInterface
+                public void startCallService(final String peerName, final boolean video) {
+                    runOnUiThread(() -> {
+                        try {
+                            Intent intent = new Intent(MainActivity.this, CallForegroundService.class);
+                            intent.setAction(CallForegroundService.ACTION_START);
+                            intent.putExtra(CallForegroundService.EXTRA_PEER, peerName != null ? peerName : "");
+                            intent.putExtra(CallForegroundService.EXTRA_VIDEO, video);
+                            ContextCompat.startForegroundService(MainActivity.this, intent);
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                    });
+                }
+                @JavascriptInterface
+                public void stopCallService() {
+                    runOnUiThread(() -> {
+                        try {
+                            Intent intent = new Intent(MainActivity.this, CallForegroundService.class);
+                            intent.setAction(CallForegroundService.ACTION_STOP);
+                            MainActivity.this.startService(intent);
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                    });
+                }
+                @JavascriptInterface
+                public void cancelIncomingCall() {
+                    runOnUiThread(() -> {
+                        try {
+                            NotificationHelper.cancelIncomingCall(MainActivity.this);
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                    });
+                }
+                @JavascriptInterface
+                public boolean consumePendingEndCall() {
+                    SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    long when = prefs.getLong(KEY_PENDING_END_CALL, 0L);
+                    if (when <= 0L) return false;
+                    prefs.edit().remove(KEY_PENDING_END_CALL).apply();
+                    // Ignore a stale request from an old notification.
+                    return System.currentTimeMillis() - when < 15000L;
                 }
                 @JavascriptInterface
                 public String consumePendingUrl() {

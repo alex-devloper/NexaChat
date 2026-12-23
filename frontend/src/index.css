@@ -3954,7 +3954,7 @@ svg {
   .nx-call-name { font-size: 20px; }
   .nx-call-status { font-size: 12px; }
   .nx-call-type { font-size: 10px; }
-  .nx-call-controls { gap: 6px; width: 100%; max-width: 100%; justify-content: center; }
+  .nx-call-controls { gap: 6px; width: 100%; max-width: 100%; justify-content: center; flex-wrap: wrap; }
   .nx-call-control { min-width: 0; }
   .nx-call-btn { width: 48px; height: 48px; }
   .nx-call-btn-label { font-size: 9px; }

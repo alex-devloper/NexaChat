@@ -71,6 +71,12 @@ export type FcmPayload = {
   tag?: string;
   icon?: string;
   messageId?: string;
+  type?: string;
+  callId?: string;
+  callType?: string;
+  fromUserId?: string;
+  fromName?: string;
+  ttlMs?: number;
 };
 
 export async function sendFcmToUser(
@@ -98,10 +104,15 @@ export async function sendFcmToUser(
         url: payload.url || "/",
         tag: payload.tag || "",
         messageId: payload.messageId || "",
+        type: payload.type || "",
+        callId: payload.callId || "",
+        callType: payload.callType || "",
+        fromUserId: payload.fromUserId || "",
+        fromName: payload.fromName || "",
       },
       android: {
         priority: "high",
-        ttl: 24 * 60 * 60 * 1000,
+        ttl: payload.ttlMs ?? 24 * 60 * 60 * 1000,
       },
       webpush: {
         headers: { Urgency: "high" },

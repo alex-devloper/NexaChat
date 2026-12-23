@@ -2315,11 +2315,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
       return;
     }
 
-    if (!selectedIsOnline) {
-      pushToast(`${selectedUser.name} is offline right now`);
-      return;
-    }
-
+    // Offline users can still be called: the FCM push rings their phone even
+    // when the app is closed. With no data the caller stays on "Calling…".
     const callId =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()

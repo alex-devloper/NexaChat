@@ -19,6 +19,44 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
     private static final String KEY_FCM_TOKEN = "fcm_token";
     private static final String DELIVERED_URL =
         "https://nexachat-lgfm.onrender.com/api/push/fcm-delivered";
+    private static final String RINGING_URL =
+        "https://nexachat-lgfm.onrender.com/api/push/call-ringing";
+
+    /** Tells the caller that this phone received the call push and is ringing. */
+    private void confirmCallRinging(final String callId) {
+        if (callId == null || callId.isEmpty()) return;
+
+        final String token = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_FCM_TOKEN, "");
+        if (token == null || token.isEmpty()) return;
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(RINGING_URL);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+
+                String safeToken = token.replace("\\", "").replace("\"", "");
+                String safeId = callId.replace("\\", "").replace("\"", "");
+                String body = "{\"token\":\"" + safeToken +
+                    "\",\"callId\":\"" + safeId + "\"}";
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+                conn.getResponseCode();
+            } catch (Exception e) {
+                Log.w(TAG, "Call ringing ack failed", e);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
 
     /** Confirms to the server that this message reached the phone. */
     private void confirmDelivery(Map<String, String> data) {
@@ -74,9 +112,30 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
                 ? notification.getBody()
                 : data.get("body");
 
-            // WhatsApp-style: when the app is open on screen, the in-app banner
-            // already alerts the user, so do not show a second system banner.
-            if (!NexaChatApp.isForeground && (title != null || body != null)) {
+            boolean isCall = data != null && "call".equals(data.get("type"));
+
+            if (isCall) {
+                // Incoming call while the app is closed or in the background:
+                // ring with a full-screen call notification. The open app uses
+                // the in-app call screen from the socket instead.
+                String callId = data.get("callId");
+                if (!NexaChatApp.isForeground && callId != null && !callId.isEmpty()) {
+                    String fromName = data.get("fromName");
+                    if (fromName == null || fromName.isEmpty()) {
+                        fromName = title != null && !title.isEmpty() ? title : "Someone";
+                    }
+                    NotificationHelper.showIncomingCall(
+                        this,
+                        fromName,
+                        data.get("callType"),
+                        data.get("url"),
+                        callId
+                    );
+                    confirmCallRinging(callId);
+                }
+            } else if (!NexaChatApp.isForeground && (title != null || body != null)) {
+                // WhatsApp-style: when the app is open on screen, the in-app banner
+                // already alerts the user, so do not show a second system banner.
                 NotificationHelper.showNotification(
                     this,
                     title != null && !title.isEmpty() ? title : "NexaChat",

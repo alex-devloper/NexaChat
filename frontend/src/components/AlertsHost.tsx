@@ -416,7 +416,8 @@ export default function AlertsHost() {
     };
   }, [socket, navigate]);
 
-  // Ringtone while the call screen is open.
+  // Ringtone while the call screen is open. Also clears the native incoming
+  // call notification once the call is accepted, declined or ended.
   useEffect(() => {
     if (!incoming) return;
 
@@ -425,6 +426,14 @@ export default function AlertsHost() {
     return () => {
       stop();
       ringtoneStopRef.current = null;
+      try {
+        const native = (window as any).NexaChatNative;
+        if (native && typeof native.cancelIncomingCall === "function") {
+          native.cancelIncomingCall();
+        }
+      } catch {
+        // ignore
+      }
     };
   }, [incoming]);
 

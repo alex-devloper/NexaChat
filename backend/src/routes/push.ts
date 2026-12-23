@@ -7,7 +7,11 @@ import { requireAuth } from "../middleware/auth";
 import { deliveryLimiter, pushLimiter } from "../middleware/rateLimit";
 import { getVapidPublicKey, pushIsConfigured } from "../lib/push";
 import { fcmIsConfigured } from "../lib/fcm";
-import { markMessagesDeliveredForUser } from "../socket";
+import {
+  declineCallFromDevice,
+  markCallRinging,
+  markMessagesDeliveredForUser,
+} from "../socket";
 import { cleanString } from "../utils/validate";
 
 const router = Router();
@@ -162,6 +166,46 @@ router.post("/fcm-delivered", deliveryLimiter, async (req, res) => {
   } catch (err) {
     console.error("fcm delivered error:", err);
     return res.status(500).json({ message: "Could not save delivery receipt" });
+  }
+});
+
+/** POST /api/push/call-ringing — the phone shows the incoming call and rings. */
+router.post("/call-ringing", deliveryLimiter, async (req, res) => {
+  try {
+    const token = cleanString(req.body?.token, 500);
+    const callId = cleanString(req.body?.callId, 64);
+    if (!token || !callId) {
+      return res.status(400).json({ message: "Invalid call receipt" });
+    }
+
+    const device = await FcmToken.findOne({ token }).select("user").lean();
+    if (device) {
+      markCallRinging(callId, String(device.user));
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("call ringing error:", err);
+    return res.status(500).json({ message: "Could not confirm ringing" });
+  }
+});
+
+/** POST /api/push/call-decline — decline from the phone notification. */
+router.post("/call-decline", deliveryLimiter, async (req, res) => {
+  try {
+    const token = cleanString(req.body?.token, 500);
+    const callId = cleanString(req.body?.callId, 64);
+    if (!token || !callId) {
+      return res.status(400).json({ message: "Invalid call decline" });
+    }
+
+    const device = await FcmToken.findOne({ token }).select("user").lean();
+    if (device) {
+      declineCallFromDevice(callId, String(device.user));
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("call decline error:", err);
+    return res.status(500).json({ message: "Could not decline call" });
   }
 });
 

@@ -27,6 +27,7 @@ type CallEvent = {
   answer?: RTCSessionDescriptionInit;
   offer?: RTCSessionDescriptionInit;
   reason?: string;
+  ringing?: boolean;
 };
 
 const MEDIA_TIMEOUT_MS = 25_000;
@@ -107,6 +108,7 @@ export default function CallOverlay({
   const [speakerOn, setSpeakerOn] = useState(true);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [switchingCamera, setSwitchingCamera] = useState(false);
+  const [remoteRinging, setRemoteRinging] = useState(false);
   const [seconds, setSeconds] = useState(0);
   // Relay state comes from the backend right before the call starts.
   const turnRef = useRef(false);
@@ -115,6 +117,14 @@ export default function CallOverlay({
   const finish = (text: string) => {
     if (endedRef.current) return;
     endedRef.current = true;
+    try {
+      const native = (window as any).NexaChatNative;
+      if (native && typeof native.stopCallService === "function") {
+        native.stopCallService();
+      }
+    } catch {
+      // ignore
+    }
     setMessage(text);
     setStatus("ended");
     window.setTimeout(() => onClose(), 2200);
@@ -189,6 +199,9 @@ export default function CallOverlay({
 
     const onRinging = (data: CallEvent) => {
       if (!matches(data)) return;
+      // The server first says whether the phone is reachable, then the
+      // callee device confirms ringing (socket or FCM push receipt).
+      setRemoteRinging(!!data.ringing);
       setStatus((current) => (current === "preparing" ? "ringing" : current));
     };
 
@@ -604,8 +617,35 @@ export default function CallOverlay({
   const hangUp = () => {
     if (!endedRef.current) socket.emit("callEnded", { callId });
     endedRef.current = true;
+    try {
+      const native = (window as any).NexaChatNative;
+      if (native && typeof native.stopCallService === "function") {
+        native.stopCallService();
+      }
+    } catch {
+      // ignore
+    }
     onClose();
   };
+
+  const minimizeCall = () => {
+    try {
+      const native = (window as any).NexaChatNative;
+      if (native && typeof native.minimizeApp === "function") {
+        native.minimizeApp();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  let canMinimize = false;
+  try {
+    const native = (window as any).NexaChatNative;
+    canMinimize = !!(native && typeof native.minimizeApp === "function");
+  } catch {
+    canMinimize = false;
+  }
 
   const toggleMute = () => {
     const next = !muted;
@@ -653,11 +693,123 @@ export default function CallOverlay({
         if (native && typeof native.resetCallAudio === "function") {
           native.resetCallAudio();
         }
+        if (native && typeof native.stopCallService === "function") {
+          native.stopCallService();
+        }
       } catch {
         // ignore
       }
     };
   }, []);
+
+  // Keep the call alive when the app is minimized: a native foreground
+  // service holds the process and microphone/camera while the user does
+  // other work. Start it only after media permission succeeded (status leaves
+  // "preparing"), because Android needs mic/camera access for this service.
+  const callLive = status !== "preparing" && status !== "ended";
+  useEffect(() => {
+    let native: any = null;
+    try {
+      native = (window as any).NexaChatNative;
+    } catch {
+      native = null;
+    }
+
+    if (native && typeof native.cancelIncomingCall === "function") {
+      try {
+        native.cancelIncomingCall();
+      } catch {
+        // ignore
+      }
+    }
+
+    if (!callLive) return;
+
+    if (native && typeof native.startCallService === "function") {
+      try {
+        native.startCallService(peerName || "", mode === "video");
+      } catch {
+        // ignore
+      }
+    }
+
+    return () => {
+      try {
+        native?.stopCallService?.();
+      } catch {
+        // ignore
+      }
+    };
+  }, [callLive, peerName, mode]);
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // End from the ongoing-call notification, and send Android back to the
+  // background (minimize) instead of closing the call screen.
+  useEffect(() => {
+    const endNow = () => {
+      if (!endedRef.current) socket.emit("callEnded", { callId });
+      endedRef.current = true;
+      try {
+        const native = (window as any).NexaChatNative;
+        if (native && typeof native.stopCallService === "function") {
+          native.stopCallService();
+        }
+      } catch {
+        // ignore
+      }
+      closeRef.current();
+    };
+
+    const checkPendingEnd = () => {
+      let pending = false;
+      try {
+        const native = (window as any).NexaChatNative;
+        pending = !!(
+          native?.consumePendingEndCall && native.consumePendingEndCall()
+        );
+      } catch {
+        pending = false;
+      }
+      if (pending) endNow();
+    };
+
+    const onEndEvent = () => {
+      try {
+        const native = (window as any).NexaChatNative;
+        if (native?.consumePendingEndCall) native.consumePendingEndCall();
+      } catch {
+        // ignore
+      }
+      endNow();
+    };
+
+    const onBackRequest = (event: Event) => {
+      try {
+        const native = (window as any).NexaChatNative;
+        if (native && typeof native.minimizeApp === "function") {
+          event.preventDefault();
+          native.minimizeApp();
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener("nexa:end-call", onEndEvent);
+    window.addEventListener("nexa:open-url", checkPendingEnd);
+    window.addEventListener("nexa:app-resume", checkPendingEnd);
+    window.addEventListener("nexa:back-request", onBackRequest);
+    checkPendingEnd();
+
+    return () => {
+      window.removeEventListener("nexa:end-call", onEndEvent);
+      window.removeEventListener("nexa:open-url", checkPendingEnd);
+      window.removeEventListener("nexa:app-resume", checkPendingEnd);
+      window.removeEventListener("nexa:back-request", onBackRequest);
+    };
+  }, [socket, callId]);
 
   const switchCamera = async () => {
     if (mode !== "video" || switchingCamera) return;
@@ -742,7 +894,9 @@ export default function CallOverlay({
         ? "Calling…"
         : "Starting camera…"
       : status === "ringing"
-      ? "Calling…"
+      ? remoteRinging
+        ? "Ringing…"
+        : "Calling…"
       : status === "connecting"
       ? "Connecting…"
       : status === "active"
@@ -863,6 +1017,21 @@ export default function CallOverlay({
               <Icon name="flip" size={24} />
             </button>
             <span className="nx-call-btn-label">Flip</span>
+          </div>
+        )}
+
+        {canMinimize && (
+          <div className="nx-call-control">
+            <button
+              className="nx-call-btn"
+              onClick={minimizeCall}
+              aria-label="Minimize call"
+            >
+              <span style={{ display: "inline-flex", transform: "rotate(-90deg)" }}>
+                <Icon name="back" size={24} />
+              </span>
+            </button>
+            <span className="nx-call-btn-label">Minimize</span>
           </div>
         )}
 

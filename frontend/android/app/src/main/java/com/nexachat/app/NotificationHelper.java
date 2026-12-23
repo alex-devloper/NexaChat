@@ -19,6 +19,16 @@ public final class NotificationHelper {
     public static final String CHANNEL_NAME = "Messages and calls";
     private static final int NOTIFICATION_ID = 1001;
 
+    /** Loud, ringing channel for incoming calls when the app is closed. */
+    public static final String CALL_CHANNEL_ID = "nexachat_calls_v1";
+    public static final String CALL_CHANNEL_NAME = "Incoming calls";
+    private static final String CALL_NOTIFICATION_TAG = "nexachat_call";
+    private static final int INCOMING_CALL_ID = 1002;
+
+    /** Silent channel for the ongoing-call foreground service notification. */
+    public static final String ONGOING_CHANNEL_ID = "nexachat_ongoing_call_v1";
+    public static final String ONGOING_CHANNEL_NAME = "Ongoing call";
+
     private NotificationHelper() {}
 
     public static void ensureChannel(Context context) {
@@ -42,6 +52,53 @@ public final class NotificationHelper {
         channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audioAttributes);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         channel.setShowBadge(true);
+
+        manager.createNotificationChannel(channel);
+    }
+
+    /** Ringing channel: full-screen incoming call, like a normal phone call. */
+    public static void ensureCallChannel(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+
+        NotificationChannel channel = new NotificationChannel(
+            CALL_CHANNEL_ID,
+            CALL_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        channel.setDescription("Incoming voice and video calls");
+        channel.enableVibration(true);
+        channel.setVibrationPattern(new long[] { 0, 1000, 1000, 1000, 1000, 1000 });
+        AudioAttributes audioAttributes = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+        channel.setSound(Settings.System.DEFAULT_RINGTONE_URI, audioAttributes);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        channel.setShowBadge(true);
+
+        manager.createNotificationChannel(channel);
+    }
+
+    /** Silent channel for the ongoing-call notification (no sound, no vibration). */
+    public static void ensureOngoingChannel(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+
+        NotificationChannel channel = new NotificationChannel(
+            ONGOING_CHANNEL_ID,
+            ONGOING_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_LOW
+        );
+        channel.setDescription("Shown while a call is running in the background");
+        channel.enableVibration(false);
+        channel.setSound(null, null);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        channel.setShowBadge(false);
 
         manager.createNotificationChannel(channel);
     }
@@ -93,5 +150,157 @@ public final class NotificationHelper {
 
         String notifyTag = (tag != null && !tag.isEmpty()) ? tag : "nexachat";
         NotificationManagerCompat.from(context).notify(notifyTag, NOTIFICATION_ID, builder.build());
+    }
+
+    /**
+     * Incoming call while the app is closed or in the background: the phone
+     * rings, shows over the lock screen and offers Decline.
+     */
+    public static void showIncomingCall(
+        Context context,
+        String callerName,
+        String callType,
+        String url,
+        String callId
+    ) {
+        ensureCallChannel(context);
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        intent.putExtra("url", url != null && !url.isEmpty() ? url : "/chat");
+        intent.putExtra("incomingCall", true);
+        if (callId != null) intent.putExtra("callId", callId);
+
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            context,
+            (int) (System.currentTimeMillis() & 0x7fffffff),
+            intent,
+            flags
+        );
+        PendingIntent fullScreenIntent = PendingIntent.getActivity(
+            context,
+            (int) (System.currentTimeMillis() & 0x7fffffff) + 1,
+            intent,
+            flags
+        );
+
+        Intent declineIntent = new Intent(context, CallActionReceiver.class);
+        declineIntent.setAction(CallActionReceiver.ACTION_DECLINE);
+        if (callId != null) declineIntent.putExtra("callId", callId);
+        PendingIntent declinePendingIntent = PendingIntent.getBroadcast(
+            context,
+            (int) (System.currentTimeMillis() & 0x7fffffff) + 2,
+            declineIntent,
+            flags
+        );
+
+        String safeType = "video".equals(callType) ? "video" : "audio";
+        String name = callerName != null && !callerName.isEmpty() ? callerName : "Someone";
+        String title = name + " is calling";
+        String body = "Incoming " + safeType + " call";
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(
+            context,
+            CALL_CHANNEL_ID
+        )
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(45000)
+            .setContentIntent(contentIntent)
+            .setFullScreenIntent(fullScreenIntent, true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .addAction(0, "Decline", declinePendingIntent);
+
+        try {
+            NotificationManagerCompat.from(context).notify(
+                CALL_NOTIFICATION_TAG,
+                INCOMING_CALL_ID,
+                builder.build()
+            );
+        } catch (SecurityException e) {
+            // Notification permission missing: fall back to the in-app ring.
+        }
+    }
+
+    public static void cancelIncomingCall(Context context) {
+        try {
+            NotificationManagerCompat.from(context).cancel(
+                CALL_NOTIFICATION_TAG,
+                INCOMING_CALL_ID
+            );
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
+    /** Silent ongoing-call notification that keeps the call alive in background. */
+    public static Notification buildOngoingCall(Context context, String peerName) {
+        ensureOngoingChannel(context);
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        PendingIntent openPendingIntent = PendingIntent.getActivity(
+            context,
+            6001,
+            openIntent,
+            flags
+        );
+
+        Intent endIntent = new Intent(context, MainActivity.class);
+        endIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_SINGLE_TOP |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        endIntent.putExtra("endCall", true);
+        PendingIntent endPendingIntent = PendingIntent.getActivity(
+            context,
+            6002,
+            endIntent,
+            flags
+        );
+
+        String name = peerName != null ? peerName.trim() : "";
+        String title = name.isEmpty() ? "Ongoing call" : "Call with " + name;
+
+        return new NotificationCompat.Builder(context, ONGOING_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle(title)
+            .setContentText("Tap to return to the call")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openPendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(0, "End call", endPendingIntent)
+            .build();
     }
 }
