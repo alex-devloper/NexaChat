@@ -624,44 +624,113 @@ export default function CallOverlay({
   };
 
   const toggleSpeaker = () => {
-    const next = !speakerOn;
-    setSpeakerOn(next);
-    const audio = remoteAudioRef.current;
-    if (audio) audio.volume = next ? 1 : 0.35;
+    setSpeakerOn((current) => !current);
   };
+
+  // Speaker/earpiece routing is controlled by the native audio manager on the
+  // APK; the volume fallback only applies in a plain browser.
+  useEffect(() => {
+    let native: any = null;
+    try {
+      native = (window as any).NexaChatNative;
+      if (native && typeof native.setSpeakerphoneOn === "function") {
+        native.setSpeakerphoneOn(speakerOn);
+      }
+    } catch {
+      native = null;
+    }
+
+    const audio = remoteAudioRef.current;
+    if (audio) {
+      audio.volume = native?.setSpeakerphoneOn ? 1 : speakerOn ? 1 : 0.35;
+    }
+  }, [speakerOn]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        const native = (window as any).NexaChatNative;
+        if (native && typeof native.resetCallAudio === "function") {
+          native.resetCallAudio();
+        }
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   const switchCamera = async () => {
     if (mode !== "video" || switchingCamera) return;
-    const nextFacing = facingMode === "user" ? "environment" : "user";
+    const pc = pcRef.current;
+    const local = localStreamRef.current;
+    const oldTrack = local?.getVideoTracks()[0];
+    if (!local || !oldTrack) return;
+
+    const previousFacing = facingMode;
+    const nextFacing = previousFacing === "user" ? "environment" : "user";
     setSwitchingCamera(true);
-    try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
+
+    const openCamera = (facing: "user" | "environment") =>
+      navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: nextFacing } },
+        video: {
+          facingMode: { ideal: facing },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
       });
-      const newTrack = newStream.getVideoTracks()[0];
-      if (!newTrack) throw new Error("no video track");
+
+    const applyTrack = async (newTrack: MediaStreamTrack) => {
       newTrack.enabled = !cameraOff;
 
-      const pc = pcRef.current;
-      const sender = pc?.getSenders().find((s) => s.track?.kind === "video");
+      const sender = pc
+        ?.getSenders()
+        .find((s) => s.track?.kind === "video" || s.track === oldTrack);
       if (sender) await sender.replaceTrack(newTrack);
 
-      const local = localStreamRef.current;
-      if (local) {
-        local.getVideoTracks().forEach((t) => {
-          t.stop();
-          local.removeTrack(t);
-        });
-        local.addTrack(newTrack);
-      }
+      local.getVideoTracks().forEach((t) => {
+        t.stop();
+        local.removeTrack(t);
+      });
+      local.addTrack(newTrack);
+
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = local;
         void localVideoRef.current.play().catch(() => {});
       }
-      setFacingMode(nextFacing);
+    };
+
+    try {
+      // Android allows only one camera open at a time, so the old camera is
+      // released before the other one is opened.
+      oldTrack.stop();
+      local.removeTrack(oldTrack);
+
+      const newStream = await openCamera(nextFacing);
+      const newTrack = newStream.getVideoTracks()[0];
+      if (!newTrack) throw new Error("no video track");
+
+      await applyTrack(newTrack);
+
+      const actualFacing = newTrack.getSettings().facingMode;
+      setFacingMode(
+        actualFacing === "environment" || actualFacing === "user"
+          ? actualFacing
+          : nextFacing
+      );
     } catch (err) {
       console.error("switch camera failed", err);
+      // Reopen the previous camera so the call keeps its video.
+      try {
+        const restoreStream = await openCamera(previousFacing);
+        const restoreTrack = restoreStream.getVideoTracks()[0];
+        if (restoreTrack) {
+          await applyTrack(restoreTrack);
+          setFacingMode(previousFacing);
+        }
+      } catch (restoreErr) {
+        console.error("could not reopen camera", restoreErr);
+      }
     } finally {
       setSwitchingCamera(false);
     }
@@ -697,7 +766,10 @@ export default function CallOverlay({
           playsInline
           muted
           className="nx-call-local-video"
-          style={{ display: cameraOff ? "none" : "block" }}
+          style={{
+            display: cameraOff ? "none" : "block",
+            transform: facingMode === "user" ? "scaleX(-1)" : "none",
+          }}
         />
       )}
 

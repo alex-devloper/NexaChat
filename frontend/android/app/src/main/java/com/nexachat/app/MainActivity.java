@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -174,6 +176,49 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public void minimizeApp() {
                     runOnUiThread(() -> moveTaskToBack(true));
+                }
+                @JavascriptInterface
+                public void setSpeakerphoneOn(final boolean on) {
+                    runOnUiThread(() -> {
+                        try {
+                            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                            if (am == null) return;
+                            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                if (on) {
+                                    for (AudioDeviceInfo device : am.getAvailableCommunicationDevices()) {
+                                        if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                                            am.setCommunicationDevice(device);
+                                            break;
+                                        }
+                                    }
+                                } else {
+                                    am.clearCommunicationDevice();
+                                }
+                            } else {
+                                am.setSpeakerphoneOn(on);
+                            }
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                    });
+                }
+                @JavascriptInterface
+                public void resetCallAudio() {
+                    runOnUiThread(() -> {
+                        try {
+                            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                            if (am == null) return;
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                am.clearCommunicationDevice();
+                            } else {
+                                am.setSpeakerphoneOn(false);
+                            }
+                            am.setMode(AudioManager.MODE_NORMAL);
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                    });
                 }
                 @JavascriptInterface
                 public String consumePendingUrl() {
