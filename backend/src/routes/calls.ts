@@ -46,6 +46,7 @@ const TURNIX_API_TOKEN = trim(process.env.TURNIX_API_TOKEN);
 // Metered/Cloudflare credentials are also short-lived, so fetch fresh every
 // time instead of sharing one credential across calls or users.
 const CREDENTIAL_TTL_SECONDS = 3600;
+const PROVIDER_TIMEOUT_MS = 4000;
 
 const isTurnUrl = (url: unknown) =>
   typeof url === "string" && /^turns?:/i.test(url);
@@ -65,7 +66,7 @@ async function fetchMetered(): Promise<IceServer[]> {
   )}`;
 
   const response = await fetch(url, {
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -105,7 +106,7 @@ async function fetchTurnix(clientIp?: string): Promise<IceServer[]> {
     method: "POST",
     headers,
     body: JSON.stringify({ ttl: CREDENTIAL_TTL_SECONDS }),
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -134,7 +135,7 @@ async function fetchCloudflare(): Promise<IceServer[]> {
       // Slightly shorter than the cache so a cached entry never holds an
       // expired credential.
       body: JSON.stringify({ ttl: CREDENTIAL_TTL_SECONDS }),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     }
   );
 
@@ -149,19 +150,24 @@ async function fetchCloudflare(): Promise<IceServer[]> {
 }
 
 async function loadRelayServers(clientIp?: string): Promise<IceServer[]> {
-  const providers = [
-    () => fetchTurnix(clientIp),
-    fetchMetered,
-    fetchCloudflare,
-  ];
+  // Ask every configured provider at once and keep the first usable relay
+  // list in the preferred order. Running them one after another could hold
+  // a call start for many seconds when one provider is slow or down.
+  const results = await Promise.all(
+    [() => fetchTurnix(clientIp), fetchMetered, fetchCloudflare].map(
+      async (provider) => {
+        try {
+          return await provider();
+        } catch (err) {
+          console.error("turn credentials error:", err);
+          return [] as IceServer[];
+        }
+      }
+    )
+  );
 
-  for (const provider of providers) {
-    try {
-      const servers = await provider();
-      if (hasTurn(servers)) return servers;
-    } catch (err) {
-      console.error("turn credentials error:", err);
-    }
+  for (const servers of results) {
+    if (hasTurn(servers)) return servers;
   }
 
   // No relay configured: stay honest instead of handing out dead public
@@ -170,13 +176,49 @@ async function loadRelayServers(clientIp?: string): Promise<IceServer[]> {
   return [];
 }
 
+// Relay credentials last an hour, so a short per-IP cache removes the
+// provider round trip from the moment a call is accepted. An empty answer
+// is cached only briefly so a provider outage recovers quickly.
+const ICE_CACHE_TTL_MS = 60_000;
+const ICE_EMPTY_TTL_MS = 10_000;
+const iceCache = new Map<string, { servers: IceServer[]; at: number }>();
+const iceInflight = new Map<string, Promise<IceServer[]>>();
+
+async function cachedRelayServers(clientIp?: string): Promise<IceServer[]> {
+  const key = clientIp || "unknown";
+  const entry = iceCache.get(key);
+  if (entry) {
+    const ttl = entry.servers.length ? ICE_CACHE_TTL_MS : ICE_EMPTY_TTL_MS;
+    if (Date.now() - entry.at < ttl) return entry.servers;
+  }
+
+  const pending = iceInflight.get(key);
+  if (pending) return pending;
+
+  const request = loadRelayServers(clientIp)
+    .then((servers) => {
+      iceCache.set(key, { servers, at: Date.now() });
+      if (iceCache.size > 2000) {
+        const oldest = iceCache.keys().next().value;
+        if (oldest !== undefined) iceCache.delete(oldest);
+      }
+      return servers;
+    })
+    .finally(() => {
+      iceInflight.delete(key);
+    });
+
+  iceInflight.set(key, request);
+  return request;
+}
+
 /** GET /api/calls/ice — ICE servers for this browser, relay included when configured. */
 router.get("/ice", requireAuth, async (req, res) => {
   const clientIp = String(req.headers["x-forwarded-for"] || req.ip || "")
     .split(",")[0]
     .trim();
 
-  const servers = await loadRelayServers(clientIp);
+  const servers = await cachedRelayServers(clientIp);
 
   return res.json({
     iceServers: [...STUN_ONLY, ...servers],

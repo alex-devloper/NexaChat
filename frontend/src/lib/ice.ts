@@ -97,8 +97,44 @@ function normalize(servers: unknown): RTCIceServer[] {
     });
 }
 
+// Relay credentials stay valid for an hour on the providers, so a short
+// in-memory cache lets the next call start at once instead of waiting for
+// another network round trip. A TURN-less answer is cached only briefly so a
+// provider outage recovers quickly.
+const ICE_CACHE_TTL_MS = 5 * 60_000;
+const ICE_FALLBACK_TTL_MS = 20_000;
+
+let cachedIce: { value: IceServers; at: number } | null = null;
+let inflightIce: Promise<IceServers> | null = null;
+
+/** Warm the cache when a call starts ringing, so Accept connects faster. */
+export function prefetchIceServers(): void {
+  void getIceServers().catch(() => {});
+}
+
 export async function getIceServers(): Promise<IceServers> {
-      const fallback = [...STUN_SERVERS, ...envTurnServers()];
+  const now = Date.now();
+  if (cachedIce) {
+    const ttl = cachedIce.value.turn ? ICE_CACHE_TTL_MS : ICE_FALLBACK_TTL_MS;
+    if (now - cachedIce.at < ttl) return cachedIce.value;
+  }
+
+  if (inflightIce) return inflightIce;
+
+  inflightIce = fetchIceServers()
+    .then((value) => {
+      cachedIce = { value, at: Date.now() };
+      return value;
+    })
+    .finally(() => {
+      inflightIce = null;
+    });
+
+  return inflightIce;
+}
+
+async function fetchIceServers(): Promise<IceServers> {
+  const fallback = [...STUN_SERVERS, ...envTurnServers()];
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 5000);
 

@@ -11,6 +11,7 @@ import { isNativeApp } from "../lib/nativePush";
 import { getSettings } from "../lib/settings";
 import { getChatPrefs } from "../lib/chatPrefs";
 import { mediaUrl } from "../lib/api";
+import { prefetchIceServers } from "../lib/ice";
 
 /** Payload of "receivePrivateMessage". */
 type PrivateMessageEvent = {
@@ -220,7 +221,11 @@ export default function AlertsHost() {
   useEffect(() => {
     if (!socket) return;
 
-    const onConnect = () => setConnected(true);
+    const onConnect = () => {
+      setConnected(true);
+      // Warm the relay list early so accepting a call does not wait for it.
+      prefetchIceServers();
+    };
     const onDisconnect = () => setConnected(false);
 
     socket.on("connect", onConnect);
@@ -372,6 +377,9 @@ export default function AlertsHost() {
       if (!from || !callId || !offer) return;
 
       const callType: CallMode = data.callType === "video" ? "video" : "audio";
+
+      // Fetch relay credentials while the phone rings.
+      prefetchIceServers();
 
       setIncoming((prev) =>
         prev

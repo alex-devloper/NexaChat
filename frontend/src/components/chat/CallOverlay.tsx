@@ -228,7 +228,7 @@ export default function CallOverlay({
             "host")
       );
 
-      if (!pc.remoteDescription) {
+      if (!pc || !pc.remoteDescription) {
         pendingIceRef.current.push(data.candidate);
         return;
       }
@@ -296,7 +296,7 @@ export default function CallOverlay({
     socket.on("callRenegotiated", onRenegotiated);
     socket.on("callRenegotiatedAnswer", onRenegotiatedAnswer);
 
-    const start = async () => {
+    const start = async (streamPromise: Promise<MediaStream>) => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
           throw new DOMException("Media API missing", "NotSupportedError");
@@ -305,20 +305,7 @@ export default function CallOverlay({
         // Media first, negotiation second: both sides already own their
         // tracks when the offer/answer is built, so the SDP advertises the
         // real audio/video from the start (no renegotiation, no black sides).
-        const stream = await withTimeout(
-          navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true },
-            video:
-              mode === "video"
-                ? {
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
-                    facingMode: "user",
-                  }
-                : false,
-          }),
-          MEDIA_TIMEOUT_MS
-        );
+        const stream = await streamPromise;
 
         if (cancelled) {
           stream.getTracks().forEach((track) => track.stop());
@@ -387,6 +374,36 @@ export default function CallOverlay({
       // React StrictMode mounts twice in development: the throwaway mount is
       // cancelled before this runs, so only the live call is placed.
       if (cancelled) return;
+
+      // Start camera/mic capture at once and fetch the relay list in
+      // parallel. Waiting for both one after the other made Accept take
+      // several seconds before the answer left the phone.
+      const mediaPromise = withTimeout(
+        (async () => {
+          if (!navigator.mediaDevices?.getUserMedia) {
+            throw new DOMException("Media API missing", "NotSupportedError");
+          }
+          return navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true },
+            video:
+              mode === "video"
+                ? {
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                    facingMode: "user",
+                  }
+                : false,
+          });
+        })(),
+        MEDIA_TIMEOUT_MS
+      );
+      // Avoid an unhandled rejection while the relay list is still loading.
+      mediaPromise.catch(() => {});
+      mediaPromise
+        .then((stream) => {
+          if (cancelled) stream.getTracks().forEach((track) => track.stop());
+        })
+        .catch(() => {});
 
       let iceServers: RTCIceServer[] = STUN_SERVERS;
       let turn = false;
@@ -492,14 +509,20 @@ export default function CallOverlay({
         armDropTimer(10_000);
       };
 
+      const markActive = () => {
+        clearDropTimer();
+        restartAttemptsRef.current = 0;
+        setStatus((current) => (current === "ended" ? current : "active"));
+        playRemote();
+      };
+
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState;
 
-        if (state === "connected") {
-          clearDropTimer();
-          restartAttemptsRef.current = 0;
-          setStatus((current) => (current === "ended" ? current : "active"));
-          playRemote();
+        // ICE reaches "connected" before the full peer connection state does
+        // on some phones. Treat either as connected so audio starts at once.
+        if (state === "connected" || isConnected()) {
+          markActive();
           return;
         }
 
@@ -515,7 +538,11 @@ export default function CallOverlay({
         }
       };
 
-      if (!cancelled) await start();
+      pc.oniceconnectionstatechange = () => {
+        if (isConnected()) markActive();
+      };
+
+      if (!cancelled) await start(mediaPromise);
     })();
 
     return () => {
@@ -549,6 +576,7 @@ export default function CallOverlay({
         livePc.ontrack = null;
         livePc.onicecandidate = null;
         livePc.onconnectionstatechange = null;
+        livePc.oniceconnectionstatechange = null;
         livePc.close();
         if (pcRef.current === livePc) pcRef.current = null;
       }
