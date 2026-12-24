@@ -11,8 +11,9 @@ import {
   declineCallFromDevice,
   markCallRinging,
   markMessagesDeliveredForUser,
+  sendMessageFromDevice,
 } from "../socket";
-import { cleanString } from "../utils/validate";
+import { cleanString, LIMITS } from "../utils/validate";
 
 const router = Router();
 
@@ -206,6 +207,42 @@ router.post("/call-decline", deliveryLimiter, async (req, res) => {
   } catch (err) {
     console.error("call decline error:", err);
     return res.status(500).json({ message: "Could not decline call" });
+  }
+});
+
+/**
+ * POST /api/push/reply — a message typed in the phone notification's Reply
+ * action while the app is closed or in the background. The device is
+ * identified by its FCM token, the same way as the delivery receipt.
+ */
+router.post("/reply", deliveryLimiter, async (req, res) => {
+  try {
+    const token = cleanString(req.body?.token, 500);
+    const toUserId = cleanString(req.body?.toUserId, 64);
+    const text = cleanString(req.body?.message, LIMITS.message);
+
+    if (!token || !toUserId || !text || !mongoose.isValidObjectId(toUserId)) {
+      return res.status(400).json({ message: "Invalid reply" });
+    }
+
+    const device = await FcmToken.findOne({ token }).select("user").lean();
+    if (!device) {
+      return res.status(404).json({ message: "Device not registered" });
+    }
+
+    const sent = await sendMessageFromDevice(
+      String(device.user),
+      toUserId,
+      text
+    );
+    if (!sent) {
+      return res.status(400).json({ message: "Could not send reply" });
+    }
+
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("push reply error:", err);
+    return res.status(500).json({ message: "Could not send reply" });
   }
 });
 

@@ -1037,6 +1037,12 @@ if (!isCurrentChat) {
           )
         );
 
+      }
+
+      // Also show the banner during a call (even for the open chat), so a new
+      // message is never missed while the call screen covers the app.
+      const callVisible = !!document.querySelector(".nx-call-screen");
+      if (!isCurrentChat || callVisible) {
         // pushToast removes the card after a few seconds; a raw entry would stay
         // on screen forever.
         const raw = String(data.message || "");
@@ -1690,6 +1696,54 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     );
   };
 
+  /** Sends a reply typed in the message banner (works for any sender). */
+  const sendBannerReply = (receiverId: string, text: string): boolean => {
+    const body = text.trim();
+    if (!body) return false;
+
+    const socket = socketRef.current;
+    if (!socket || !socket.connected) {
+      pushToast("Not connected — try again in a moment");
+      return false;
+    }
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+    socket.emit("privateMessage", {
+      senderId: userData.id,
+      receiverId,
+      message: body,
+      tempId,
+      replyToId: null,
+      replyText: null,
+      replyToSelf: false,
+    });
+
+    bumpChatToTop(receiverId, body);
+    watchSend(tempId);
+
+    if (selectedUserRef.current?.userId === receiverId) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          tempId,
+          _id: tempId,
+          text: body,
+          self: true,
+          isSeen: false,
+          isDelivered: false,
+          seenAt: null,
+          timestamp: new Date().toISOString(),
+          status: "sending",
+          replyToText: null,
+          replyToSelf: false,
+        },
+      ]);
+    }
+
+    return true;
+  };
+
   const sendMessage = async () => {
     const socket = socketRef.current;
     if (!selectedUser) return;
@@ -2268,8 +2322,27 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     return "";
   };
 
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
+
   const dismissToast = (id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
     setNotifications((prev) => prev.filter((n) => n.id !== id));
+  };
+
+  const holdToast = (id: number, hold: boolean) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    if (!hold) {
+      const next = window.setTimeout(() => dismissToast(id), 6000);
+      toastTimersRef.current.set(id, next);
+    }
   };
 
   const pushToast = (
@@ -2282,7 +2355,8 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
     });
     const data = typeof input === "string" ? { text: input } : input;
     setNotifications((prev) => [...prev, { id, time, ...data }]);
-    window.setTimeout(() => dismissToast(id), 6000);
+    const timer = window.setTimeout(() => dismissToast(id), 6000);
+    toastTimersRef.current.set(id, timer);
   };
 
   const toggleNotifications = async () => {
@@ -2357,6 +2431,12 @@ localStorage.setItem(UNREAD_KEY, JSON.stringify(saved));
                 dismissToast(n.id);
                 if (n.userId) navigate(`/chat?user=${n.userId}`);
               }}
+              onReply={
+                n.userId
+                  ? (text) => sendBannerReply(n.userId as string, text)
+                  : undefined
+              }
+              onHold={(hold) => holdToast(n.id, hold)}
               onClose={() => dismissToast(n.id)}
             />
           ) : (

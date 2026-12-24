@@ -11,6 +11,7 @@ import android.os.Build;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.RemoteInput;
 
 public final class NotificationHelper {
 
@@ -109,9 +110,12 @@ public final class NotificationHelper {
         String body,
         String tag,
         String url,
-        String messageId
+        String messageId,
+        String senderId
     ) {
         ensureChannel(context);
+
+        String notifyTag = (tag != null && !tag.isEmpty()) ? tag : "nexachat";
 
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(
@@ -129,7 +133,7 @@ public final class NotificationHelper {
         }
         PendingIntent pendingIntent = PendingIntent.getActivity(
             context,
-            (int) (System.currentTimeMillis() & 0x7fffffff),
+            notifyTag.hashCode(),
             intent,
             flags
         );
@@ -148,8 +152,72 @@ public final class NotificationHelper {
             .setShowWhen(true)
             .setDefaults(NotificationCompat.DEFAULT_ALL);
 
-        String notifyTag = (tag != null && !tag.isEmpty()) ? tag : "nexachat";
-        NotificationManagerCompat.from(context).notify(notifyTag, NOTIFICATION_ID, builder.build());
+        // Direct reply from the notification card, even with the app closed.
+        if (senderId != null && !senderId.isEmpty()) {
+            builder.addAction(buildReplyAction(context, title, notifyTag, senderId));
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(
+                notifyTag,
+                NOTIFICATION_ID,
+                builder.build()
+            );
+        } catch (SecurityException e) {
+            // Notification permission missing: nothing to show.
+        }
+    }
+
+    /** "Reply" action with a text field inside the notification. */
+    private static NotificationCompat.Action buildReplyAction(
+        Context context,
+        String title,
+        String notifyTag,
+        String senderId
+    ) {
+        Intent replyIntent = new Intent(context, MessageReplyReceiver.class);
+        replyIntent.setAction(MessageReplyReceiver.ACTION_REPLY);
+        replyIntent.putExtra("senderId", senderId);
+        replyIntent.putExtra("tag", notifyTag);
+
+        int replyFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            // RemoteInput needs a mutable PendingIntent to attach the typed text.
+            replyFlags |= PendingIntent.FLAG_MUTABLE;
+        }
+        PendingIntent replyPendingIntent = PendingIntent.getBroadcast(
+            context,
+            ("reply-" + notifyTag).hashCode(),
+            replyIntent,
+            replyFlags
+        );
+
+        String label =
+            title != null && !title.isEmpty() ? "Reply to " + title : "Reply";
+        RemoteInput remoteInput = new RemoteInput.Builder(
+            MessageReplyReceiver.KEY_REPLY_TEXT
+        )
+            .setLabel(label)
+            .build();
+
+        return new NotificationCompat.Action.Builder(
+            R.drawable.ic_stat_notify,
+            "Reply",
+            replyPendingIntent
+        )
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(true)
+            .build();
+    }
+
+    /** Removes a message notification once its quick reply was sent. */
+    public static void cancelMessage(Context context, String tag) {
+        try {
+            String notifyTag = (tag != null && !tag.isEmpty()) ? tag : "nexachat";
+            NotificationManagerCompat.from(context).cancel(notifyTag, NOTIFICATION_ID);
+        } catch (Exception e) {
+            // ignore
+        }
     }
 
     /**

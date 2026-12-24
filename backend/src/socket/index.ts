@@ -264,6 +264,107 @@ export function declineCallFromDevice(callId: string, userId: string): boolean {
   return declineCallHandler ? declineCallHandler(callId, userId) : false;
 }
 
+/**
+ * Sends a plain text message for a user identified by an FCM device token.
+ * Used by the phone notification's Reply action while the app is closed, so
+ * the message goes through the same checks and events as the socket path.
+ */
+export async function sendMessageFromDevice(
+  senderId: string,
+  receiverId: string,
+  rawText: string
+): Promise<boolean> {
+  try {
+    const id = String(receiverId || "");
+    if (
+      !ioInstance ||
+      !mongoose.isValidObjectId(senderId) ||
+      !mongoose.isValidObjectId(id) ||
+      id === senderId
+    ) {
+      return false;
+    }
+
+    const text = cleanString(rawText, MAX_MESSAGE_LENGTH);
+    if (!text || hasUnsafeMediaLink(text)) return false;
+
+    const receiverUser = await User.findById(id).select("_id blocked");
+    if (!receiverUser) return false;
+
+    const senderDoc = await User.findById(senderId).select("blocked");
+    const iBlockedThem = (senderDoc?.blocked || []).some(
+      (blockedId) => String(blockedId) === id
+    );
+    const theyBlockedMe = (receiverUser.blocked || []).some(
+      (blockedId) => String(blockedId) === senderId
+    );
+    if (iBlockedThem || theyBlockedMe) return false;
+
+    const conversation = await findOrCreateConversation(senderId, id);
+
+    const message = await Message.create({
+      conversation: conversation._id,
+      sender: new mongoose.Types.ObjectId(senderId),
+      receiver: new mongoose.Types.ObjectId(id),
+      message: text,
+      deliveredAt: null,
+      replyToId: null,
+      replyText: null,
+      replyToSelf: false,
+    });
+
+    conversation.lastMessage = text;
+    conversation.lastMessageTime = message.createdAt;
+    await conversation.save();
+
+    ioInstance.to(userRoom(senderId)).emit("messageSent", {
+      tempId: null,
+      messageId: message._id.toString(),
+      conversationId: conversation._id.toString(),
+      createdAt: message.createdAt,
+    });
+
+    const sender = await User.findById(senderId).select(
+      "name username profilePic"
+    );
+
+    ioInstance.to(userRoom(id)).emit("receivePrivateMessage", {
+      _id: message._id.toString(),
+      conversationId: conversation._id.toString(),
+      sender: senderId,
+      senderName: sender?.name || "User",
+      senderProfilePic: sender?.profilePic || "",
+      receiver: id,
+      message: text,
+      createdAt: message.createdAt,
+      seenAt: message.seenAt,
+      deliveredAt: message.deliveredAt,
+      replyText: null,
+      replyToSelf: false,
+    });
+
+    const pushPayload = {
+      title: sender?.name || "New message",
+      body: text.slice(0, 120),
+      url: `/chat?user=${senderId}`,
+      tag: `chat-${senderId}`,
+      icon: absoluteMediaUrl(sender?.profilePic),
+      messageId: message._id.toString(),
+      senderId,
+    };
+
+    if (!isUserForeground(id)) {
+      void sendPushToUser(id, pushPayload).catch(() => {});
+    }
+    void sendFcmToUser(id, pushPayload).catch(() => {});
+
+    return true;
+  } catch (err) {
+    console.error("sendMessageFromDevice error:", err);
+    return false;
+  }
+}
+
 const MAX_MESSAGE_LENGTH = LIMITS.message;
 const MAX_SDP_JSON_LENGTH = 20_000;
 
@@ -667,6 +768,7 @@ export function initSocket(server: HttpServer) {
             tag: `chat-${senderId}`,
             icon: absoluteMediaUrl(sender?.profilePic),
             messageId: message._id.toString(),
+            senderId,
           };
 
           // Browser tabs get web push only when they are not in the foreground.

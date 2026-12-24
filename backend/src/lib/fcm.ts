@@ -71,6 +71,7 @@ export type FcmPayload = {
   tag?: string;
   icon?: string;
   messageId?: string;
+  senderId?: string;
   type?: string;
   callId?: string;
   callType?: string;
@@ -104,6 +105,7 @@ export async function sendFcmToUser(
         url: payload.url || "/",
         tag: payload.tag || "",
         messageId: payload.messageId || "",
+        senderId: payload.senderId || "",
         type: payload.type || "",
         callId: payload.callId || "",
         callType: payload.callType || "",

@@ -272,18 +272,59 @@ export default function AlertsHost() {
     };
   }, [navigate]);
 
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
+
   const dismiss = useCallback((id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const holdToast = useCallback(
+    (id: number, hold: boolean) => {
+      const timer = toastTimersRef.current.get(id);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        toastTimersRef.current.delete(id);
+      }
+      if (!hold) {
+        const next = window.setTimeout(() => dismiss(id), 6000);
+        toastTimersRef.current.set(id, next);
+      }
+    },
+    [dismiss]
+  );
 
   const pushToast = useCallback(
     (toast: Omit<Toast, "id" | "time">) => {
       const id = Date.now() + Math.random();
       setToasts((prev) => [...prev.slice(-2), { ...toast, id, time: timeLabel() }]);
-      window.setTimeout(() => dismiss(id), 6000);
+      const timer = window.setTimeout(() => dismiss(id), 6000);
+      toastTimersRef.current.set(id, timer);
     },
     [dismiss]
   );
+
+  /** Sends a reply typed directly in the in-app message banner. */
+  const sendBannerReply = (receiverId: string, text: string): boolean => {
+    const body = text.trim();
+    if (!body) return false;
+    if (!socket || !socket.connected) return false;
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    socket.emit("privateMessage", {
+      receiverId,
+      message: body,
+      tempId,
+      replyToId: null,
+      replyText: null,
+      replyToSelf: false,
+    });
+    return true;
+  };
 
   // Clear the title badge when the window is focused again.
   useEffect(() => {
@@ -518,6 +559,8 @@ export default function AlertsHost() {
               dismiss(t.id);
               navigate(`/chat?user=${t.userId}`);
             }}
+            onReply={(text) => sendBannerReply(t.userId, text)}
+            onHold={(hold) => holdToast(t.id, hold)}
             onClose={() => dismiss(t.id)}
           />
         ))}

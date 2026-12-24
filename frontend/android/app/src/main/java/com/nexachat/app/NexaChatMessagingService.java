@@ -136,13 +136,22 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
             } else if (!NexaChatApp.isForeground && (title != null || body != null)) {
                 // WhatsApp-style: when the app is open on screen, the in-app banner
                 // already alerts the user, so do not show a second system banner.
+                String senderId = data != null ? data.get("senderId") : null;
+                if (senderId == null || senderId.isEmpty()) {
+                    // Older payloads: the chat tag is "chat-<senderId>".
+                    String tagValue = data != null ? data.get("tag") : null;
+                    if (tagValue != null && tagValue.startsWith("chat-")) {
+                        senderId = tagValue.substring(5);
+                    }
+                }
                 NotificationHelper.showNotification(
                     this,
                     title != null && !title.isEmpty() ? title : "NexaChat",
                     body != null && !body.isEmpty() ? body : "New message",
                     data.get("tag"),
                     data.get("url"),
-                    remoteMessage.getMessageId()
+                    remoteMessage.getMessageId(),
+                    senderId
                 );
             }
         } catch (Exception e) {

@@ -52,6 +52,11 @@
             android:name=".CallActionReceiver"
             android:exported="false" />
 
+        <!-- Quick reply typed in the message notification. -->
+        <receiver
+            android:name=".MessageReplyReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="nexachat_messages_high_v2" />
