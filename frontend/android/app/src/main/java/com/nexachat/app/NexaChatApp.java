@@ -7,6 +7,9 @@ public class NexaChatApp extends Application {
     /** True while the chat app is open on the screen. */
     public static volatile boolean isForeground = false;
 
+    /** User id of the chat that is open on screen right now, or empty. */
+    public static volatile String activeChatUserId = "";
+
     @Override
     public void onCreate() {
         super.onCreate();

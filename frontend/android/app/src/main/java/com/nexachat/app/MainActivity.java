@@ -114,6 +114,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         NexaChatApp.isForeground = false;
+        NexaChatApp.activeChatUserId = "";
         // Send before the WebView pauses, so the server marks the user offline
         // right away instead of waiting for the socket to time out.
         dispatchWebEvent("nexa:app-pause");
@@ -181,6 +182,10 @@ public class MainActivity extends BridgeActivity {
                 public String getFcmToken() {
                     return getSharedPreferences(PREFS, MODE_PRIVATE)
                         .getString(KEY_FCM_TOKEN, "");
+                }
+                @JavascriptInterface
+                public void setActiveChat(String userId) {
+                    NexaChatApp.activeChatUserId = userId != null ? userId : "";
                 }
                 @JavascriptInterface
                 public void refreshFcmToken() {

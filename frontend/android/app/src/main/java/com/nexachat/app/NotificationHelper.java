@@ -15,9 +15,10 @@ import androidx.core.app.RemoteInput;
 
 public final class NotificationHelper {
 
-    /** New ID so an old LOW/DEFAULT channel can never block the heads-up banner. */
-    public static final String CHANNEL_ID = "nexachat_messages_high_v2";
-    public static final String CHANNEL_NAME = "Messages and calls";
+    /** Fresh ID so an old muted/blocked channel can never hide message cards. */
+    public static final String CHANNEL_ID = "nexachat_messages_v3";
+    public static final String CHANNEL_NAME = "Messages";
+    private static final String OLD_CHANNEL_ID = "nexachat_messages_high_v2";
     private static final int NOTIFICATION_ID = 1001;
 
     /** Loud, ringing channel for incoming calls when the app is closed. */
@@ -38,14 +39,21 @@ public final class NotificationHelper {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
 
+        // Remove the old channel so the phone's settings page shows one
+        // message channel, and old muted settings cannot hide new messages.
+        if (manager.getNotificationChannel(OLD_CHANNEL_ID) != null) {
+            manager.deleteNotificationChannel(OLD_CHANNEL_ID);
+        }
+
         NotificationChannel channel = new NotificationChannel(
             CHANNEL_ID,
             CHANNEL_NAME,
             NotificationManager.IMPORTANCE_HIGH
         );
-        channel.setDescription("New message and incoming call alerts");
+        channel.setDescription("New message alerts and replies");
         channel.enableVibration(true);
         channel.setVibrationPattern(new long[] { 0, 250, 250, 250 });
+        channel.enableLights(true);
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -111,7 +119,8 @@ public final class NotificationHelper {
         String tag,
         String url,
         String messageId,
-        String senderId
+        String senderId,
+        boolean silent
     ) {
         ensureChannel(context);
 
@@ -143,6 +152,7 @@ public final class NotificationHelper {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setTicker(body)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
@@ -151,6 +161,10 @@ public final class NotificationHelper {
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setDefaults(NotificationCompat.DEFAULT_ALL);
+
+        // App open on another screen: show the card in the shade without a
+        // second tone, because the in-app banner already plays its beep.
+        if (silent) builder.setSilent(true);
 
         // Direct reply from the notification card, even with the app closed.
         if (senderId != null && !senderId.isEmpty()) {

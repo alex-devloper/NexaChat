@@ -133,9 +133,7 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
                     );
                     confirmCallRinging(callId);
                 }
-            } else if (!NexaChatApp.isForeground && (title != null || body != null)) {
-                // WhatsApp-style: when the app is open on screen, the in-app banner
-                // already alerts the user, so do not show a second system banner.
+            } else if (title != null || body != null) {
                 String senderId = data != null ? data.get("senderId") : null;
                 if (senderId == null || senderId.isEmpty()) {
                     // Older payloads: the chat tag is "chat-<senderId>".
@@ -144,15 +142,27 @@ public class NexaChatMessagingService extends FirebaseMessagingService {
                         senderId = tagValue.substring(5);
                     }
                 }
-                NotificationHelper.showNotification(
-                    this,
-                    title != null && !title.isEmpty() ? title : "NexaChat",
-                    body != null && !body.isEmpty() ? body : "New message",
-                    data.get("tag"),
-                    data.get("url"),
-                    remoteMessage.getMessageId(),
-                    senderId
-                );
+
+                // Always show the message card in the notification shade, like
+                // Instagram/WhatsApp. Skip it only when the user is already
+                // looking at that exact chat with the app open.
+                boolean viewingChat =
+                    NexaChatApp.isForeground &&
+                    senderId != null &&
+                    !senderId.isEmpty() &&
+                    senderId.equals(NexaChatApp.activeChatUserId);
+                if (!viewingChat) {
+                    NotificationHelper.showNotification(
+                        this,
+                        title != null && !title.isEmpty() ? title : "NexaChat",
+                        body != null && !body.isEmpty() ? body : "New message",
+                        data.get("tag"),
+                        data.get("url"),
+                        remoteMessage.getMessageId(),
+                        senderId,
+                        NexaChatApp.isForeground
+                    );
+                }
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to show local notification", e);

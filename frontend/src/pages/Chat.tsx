@@ -360,6 +360,30 @@ const getFullDP = (dp: string) => mediaUrl(dp);
   const UNREAD_KEY = "unread_counts";
   const [selectedUser, setSelectedUser] = useState<SelectedUser | null>(null);
 
+  // Tell the native app which chat is open, so the message notification card
+  // is still shown for every other chat (like Instagram/WhatsApp).
+  useEffect(() => {
+    const id = selectedUser?.userId || "";
+    try {
+      const native = (window as any).NexaChatNative;
+      if (native && typeof native.setActiveChat === "function") {
+        native.setActiveChat(id);
+      }
+    } catch {
+      // ignore
+    }
+    return () => {
+      try {
+        const native = (window as any).NexaChatNative;
+        if (native && typeof native.setActiveChat === "function") {
+          native.setActiveChat("");
+        }
+      } catch {
+        // ignore
+      }
+    };
+  }, [selectedUser?.userId]);
+
   const [message, setMessage] = useState("");
   const [chatMessages, setChatMessages] = useState<Msg[]>([]);
   const [notifications, setNotifications] = useState<
