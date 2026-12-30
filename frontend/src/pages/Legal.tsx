@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 
+import AdSlot from "../components/AdSlot";
+
 // Change this one line when the support mailbox changes.
 const SUPPORT_EMAIL = "nexachat.help@gmail.com";
 const UPDATED = "18 December 2026";
@@ -24,6 +26,8 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
       </p>
 
       <div style={{ fontSize: 15 }}>{children}</div>
+
+      <AdSlot />
 
       <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 26 }}>
         Questions? Write to{" "}

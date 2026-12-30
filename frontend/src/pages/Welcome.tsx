@@ -1,5 +1,7 @@
 import { Link, Navigate } from "react-router-dom";
 
+import AdSlot from "../components/AdSlot";
+
 const SUPPORT_EMAIL = "nexachat.help@gmail.com";
 
 /**
@@ -96,6 +98,8 @@ export default function Welcome() {
           </div>
         </section>
 
+        <AdSlot />
+
         <section className="wl-section">
           <h2>How it works</h2>
           <ol className="wl-steps">
@@ -144,6 +148,8 @@ export default function Welcome() {
             upgrade from Settings after you log in.
           </p>
         </section>
+
+        <AdSlot />
 
         <section className="wl-section">
           <h2>Questions</h2>

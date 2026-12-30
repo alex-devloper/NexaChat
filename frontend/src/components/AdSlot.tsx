@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { isPaid } from "../lib/plan";
 
 /**
- * Small ad box in the top corner.
+ * Ad box for content pages (Welcome, Terms, Privacy, Refund).
  *
  * Ads only load when both values are set in frontend/.env (or the Vercel
  * project settings):
@@ -10,6 +10,9 @@ import { isPaid } from "../lib/plan";
  *   VITE_ADSENSE_SLOT=1234567890
  * Without them nothing is shown, so the app keeps working before the ad
  * account is approved.
+ *
+ * Do not place this on navigation, login, chat or call screens. AdSense does
+ * not allow ads on screens without publisher content.
  */
 const CLIENT = String(import.meta.env.VITE_ADSENSE_CLIENT || "").trim();
 const SLOT = String(import.meta.env.VITE_ADSENSE_SLOT || "").trim();
@@ -48,21 +51,21 @@ export default function AdSlot() {
     // Nothing for real users until the ad account is set up.
     if (!import.meta.env.DEV) return null;
     return (
-      <div className="ad-slot ad-slot-empty" title="Set VITE_ADSENSE_CLIENT and VITE_ADSENSE_SLOT">
+      <div className="ad-slot ad-slot-content ad-slot-empty" title="Set VITE_ADSENSE_CLIENT and VITE_ADSENSE_SLOT">
         Ad space
       </div>
     );
   }
 
   return (
-    <div className="ad-slot">
+    <div className="ad-slot ad-slot-content">
       <ins
         className="adsbygoogle"
         style={{ display: "block", width: "100%", height: "100%" }}
         data-ad-client={CLIENT}
         data-ad-slot={SLOT}
         data-ad-format="auto"
-        data-full-width-responsive="false"
+        data-full-width-responsive="true"
       />
     </div>
   );

@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import AdSlot from "./AdSlot";
 import Icon from "./Icon";
 import { mediaUrl } from "../lib/api";
 import { clearSession } from "../lib/session";
@@ -12,21 +10,6 @@ type Props = {
 
 export default function Navbar({ onLogout }: Props) {
   const navigate = useNavigate();
-
-  // Show the ad inside the topbar on wide screens, and as a small banner
-  // under the topbar on phones so the topbar never runs out of room.
-  const [narrow, setNarrow] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(max-width: 768px)").matches
-  );
-
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 768px)");
-    const onChange = () => setNarrow(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   let userData: Record<string, string> = {};
   try {
@@ -59,8 +42,6 @@ export default function Navbar({ onLogout }: Props) {
           <img className="brand-logo" src="/nexachat-logo.svg" alt="" />
           <span className="brand-name">NexaChat</span>
         </div>
-
-        {!narrow && <AdSlot />}
 
         <div className="topbar-actions">
           <button
@@ -106,12 +87,6 @@ export default function Navbar({ onLogout }: Props) {
           </button>
         </div>
       </header>
-
-      {narrow && (
-        <div className="topbar-ad-mobile">
-          <AdSlot />
-        </div>
-      )}
     </>
   );
 }
