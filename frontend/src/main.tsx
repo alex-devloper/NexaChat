@@ -4,6 +4,9 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
 import { initNativePush } from "./lib/nativePush";
+import { lockPageZoom } from "./lib/lockZoom";
+
+lockPageZoom();
 
 if (localStorage.getItem("user")) {
   void initNativePush();

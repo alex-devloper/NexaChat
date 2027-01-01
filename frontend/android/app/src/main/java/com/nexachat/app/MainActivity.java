@@ -107,6 +107,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        lockWebViewZoom();
         NexaChatApp.isForeground = true;
         // The in-app call screen takes over ringing once the app is visible.
         NotificationHelper.cancelIncomingCall(this);

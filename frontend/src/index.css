@@ -49,6 +49,7 @@ html {
   background-color: var(--bg-main);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  touch-action: manipulation;
 }
 
 /* Consistent sizing everywhere */
@@ -75,6 +76,7 @@ body {
   min-height: 100%;
   background-color: var(--bg-main);
   color: var(--text-main);
+  touch-action: manipulation;
 }
 
 /* Headings */
@@ -2818,7 +2820,7 @@ body {
     width: 100%;
     max-height: 92vh;
     border-radius: 18px 18px 0 0;
-    padding-bottom: 26px;
+    padding-bottom: calc(26px + var(--safe-bottom));
   }
 }
 
@@ -4982,6 +4984,6 @@ svg {
 @media (max-width: 480px) {
   .user-find-backdrop {
     align-items: flex-start;
-    padding-top: 12vh;
+    padding-top: calc(12vh + var(--safe-top));
   }
 }

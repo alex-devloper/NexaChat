@@ -2,8 +2,8 @@ const Splash = () => {
   return (
     <div
       style={{
-        height: "100vh",
-        width: "100vw",
+        height: "var(--app-h)",
+        width: "100%",
         backgroundColor: "#000000",
         display: "flex",
         alignItems: "center",
