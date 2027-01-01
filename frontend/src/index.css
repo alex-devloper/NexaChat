@@ -31,6 +31,24 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  /* Safe area values. Capacitor injects --safe-area-inset-* on Android,
+     env() covers browsers and new WebView versions. */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --app-h: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+}
+
+/* Keep the app below the status bar and above the navigation bar.
+   Also stop the system font size from zooming the page. */
+html {
+  height: 100%;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background-color: var(--bg-main);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* Consistent sizing everywhere */
@@ -54,7 +72,7 @@ a:hover {
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100%;
   background-color: var(--bg-main);
   color: var(--text-main);
 }
@@ -93,7 +111,7 @@ button:focus-visible {
 ================================ */
 
 .auth-page {
-  min-height: 100vh;
+  min-height: var(--app-h);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -366,7 +384,7 @@ button:focus-visible {
 
 .chat-layout {
   display: flex;
-  height: calc(100vh - 60px);
+  height: calc(var(--app-h) - 60px);
 }
 
 .chat-list {
@@ -409,7 +427,7 @@ button:focus-visible {
 
 @media (max-width: 768px) {
   .chat-layout {
-    height: calc(100dvh - 60px);
+    height: calc(var(--app-h) - 60px);
   }
 
   /* Only one pane at a time, like WhatsApp. */
@@ -897,7 +915,8 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 
 .contact-modal {
@@ -1142,7 +1161,7 @@ label.settings-btn[data-busy="true"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
+  padding: calc(14px + var(--safe-top)) 16px 14px;
   color: #e9edef;
   font-weight: 600;
   font-size: 15px;
@@ -1182,7 +1201,7 @@ label.settings-btn[data-busy="true"] {
 
 .photo-viewer-hint {
   margin: 0;
-  padding: 0 16px 18px;
+  padding: 0 16px calc(18px + var(--safe-bottom));
   text-align: center;
   font-size: 12px;
   color: #8696a0;
@@ -1200,7 +1219,8 @@ label.settings-btn[data-busy="true"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 
 .dp-editor {
@@ -1284,7 +1304,7 @@ label.settings-btn[data-busy="true"] {
 
 .net-banner {
   position: fixed;
-  top: 70px;
+  top: calc(70px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 9998;
@@ -1323,7 +1343,7 @@ label.settings-btn[data-busy="true"] {
 
 .nx-notice-stack {
   position: fixed;
-  top: 14px;
+  top: calc(14px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 10001;
@@ -1576,7 +1596,7 @@ label.settings-btn[data-busy="true"] {
 
 @media (max-width: 480px) {
   .nx-notice-stack {
-    top: 10px;
+    top: calc(10px + var(--safe-top));
     width: calc(100vw - 16px);
   }
 
@@ -2645,7 +2665,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 
 .sheet {
@@ -3637,7 +3658,7 @@ svg {
   align-items: center;
   height: 100vh;
   height: 100dvh;
-  padding: calc(10px + env(safe-area-inset-top)) 20px calc(12px + env(safe-area-inset-bottom));
+  padding: calc(10px + var(--safe-top)) 20px calc(12px + var(--safe-bottom));
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -3669,7 +3690,7 @@ svg {
 
 .nx-call-local-video {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(12px + var(--safe-top));
   right: 16px;
   width: 104px;
   height: 138px;
@@ -3973,7 +3994,7 @@ svg {
 
 @media (max-width: 640px) {
   .nx-call-screen {
-    padding: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+    padding: calc(8px + var(--safe-top)) 10px calc(10px + var(--safe-bottom));
   }
   .nx-call-video-wrap { max-width: none; max-height: none; height: 100%; border-radius: 14px; }
   .nx-call-stage { flex: 1 1 auto; align-items: stretch; }
@@ -3981,7 +4002,7 @@ svg {
     width: 86px;
     height: 116px;
     right: 10px;
-    top: calc(8px + env(safe-area-inset-top));
+    top: calc(8px + var(--safe-top));
     border-radius: 10px;
   }
   .nx-call-info { padding: 8px 0 6px; }
@@ -4330,7 +4351,7 @@ svg {
 .prof-msg {
   position: fixed;
   left: 50%;
-  bottom: 22px;
+  bottom: calc(22px + var(--safe-bottom));
   transform: translateX(-50%);
   z-index: 10002;
   max-width: calc(100vw - 32px);
@@ -4354,7 +4375,8 @@ svg {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 
 .prof-sheet {
@@ -4553,7 +4575,7 @@ svg {
 
 /* ---------- Public welcome page ---------- */
 .wl-page {
-  min-height: 100vh;
+  min-height: var(--app-h);
   background: #0b0d11;
   color: var(--text-main);
   line-height: 1.6;
@@ -4772,7 +4794,7 @@ svg {
   }
 
   .chat-input-row {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: 0;
   }
 }
 
@@ -4790,7 +4812,8 @@ svg {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 
 .user-find-modal {

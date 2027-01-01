@@ -11,6 +11,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
@@ -121,9 +123,29 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
     }
 
+    /**
+     * Keep the page at phone size. The system font size and pinch gestures
+     * must not zoom the app UI.
+     */
+    private void lockWebViewZoom() {
+        try {
+            if (getBridge() == null) return;
+            WebView webView = getBridge().getWebView();
+            if (webView == null) return;
+            WebSettings settings = webView.getSettings();
+            settings.setTextZoom(100);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        lockWebViewZoom();
 
         // Hardware/gesture back goes to the web app first, so it can close an
         // open chat or modal or go back a page instead of closing the app.

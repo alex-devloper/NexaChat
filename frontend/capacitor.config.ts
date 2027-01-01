@@ -15,7 +15,15 @@ const config: CapacitorConfig = {
     allowNavigation: ['nexa-chat-beige.vercel.app', 'nexachat-lgfm.onrender.com']
   },
   android: {
-    allowMixedContent: false
+    allowMixedContent: false,
+    zoomEnabled: false
+  },
+  plugins: {
+    SystemBars: {
+      insetsHandling: 'css',
+      style: 'DARK',
+      hidden: false
+    }
   }
 };
 
