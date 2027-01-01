@@ -12,6 +12,7 @@ import { getSettings } from "../lib/settings";
 import { getChatPrefs } from "../lib/chatPrefs";
 import { mediaUrl } from "../lib/api";
 import { prefetchIceServers } from "../lib/ice";
+import { getNative } from "../lib/nativeBridge";
 
 /** Payload of "receivePrivateMessage". */
 type PrivateMessageEvent = {
@@ -41,6 +42,11 @@ function timeLabel() {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** Unique id for a locally created message or toast. */
+function makeTempId(): string {
+  return `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 /** Short beep for a new message; works even when OS notifications are blocked. */
@@ -216,24 +222,70 @@ export default function AlertsHost() {
   const pathRef = useRef(location.pathname);
   const unreadRef = useRef(0);
 
-  const [connected, setConnected] = useState(socket?.connected ?? false);
+  // Show the network banner only after a longer outage, so a short blip or
+  // the normal connect on app start never flashes "Reconnecting" at the user.
+  const OFFLINE_GRACE_MS = 9000;
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOffline(false);
+      return;
+    }
+
+    let timer: number | null = null;
+
+    const clearTimer = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const hide = () => {
+      clearTimer();
+      setOffline(false);
+    };
+
+    const scheduleShow = () => {
+      clearTimer();
+      timer = window.setTimeout(() => {
+        timer = null;
+        // Never show it while the app is in the background (Android keeps
+        // the socket alive in the background, and resuming reconnects fast).
+        if (document.visibilityState === "visible") setOffline(true);
+      }, OFFLINE_GRACE_MS);
+    };
 
     const onConnect = () => {
-      setConnected(true);
+      hide();
       // Warm the relay list early so accepting a call does not wait for it.
       prefetchIceServers();
     };
-    const onDisconnect = () => setConnected(false);
+    const onDisconnect = () => scheduleShow();
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        if (socket.connected) hide();
+        else scheduleShow();
+      } else {
+        hide();
+      }
+    };
+
+    if (socket.connected) hide();
+    else scheduleShow();
 
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
+      clearTimer();
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [socket]);
 
@@ -245,7 +297,7 @@ export default function AlertsHost() {
   useEffect(() => {
     const openPending = () => {
       try {
-        const native = (window as any).NexaChatNative;
+        const native = getNative();
         if (!native || typeof native.consumePendingUrl !== "function") return;
         const url = String(native.consumePendingUrl() || "");
         if (!url) return;
@@ -314,7 +366,7 @@ export default function AlertsHost() {
     if (!body) return false;
     if (!socket || !socket.connected) return false;
 
-    const tempId = `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const tempId = makeTempId();
     socket.emit("privateMessage", {
       receiverId,
       message: body,
@@ -476,10 +528,7 @@ export default function AlertsHost() {
       stop();
       ringtoneStopRef.current = null;
       try {
-        const native = (window as any).NexaChatNative;
-        if (native && typeof native.cancelIncomingCall === "function") {
-          native.cancelIncomingCall();
-        }
+        getNative()?.cancelIncomingCall?.();
       } catch {
         // ignore
       }
@@ -539,7 +588,7 @@ export default function AlertsHost() {
 
   return (
     <>
-      {!connected && (
+      {offline && (
         <div className="net-banner">
           <span className="net-dot" /> Reconnecting… calls and messages will
           resume automatically

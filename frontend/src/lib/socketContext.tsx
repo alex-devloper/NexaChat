@@ -52,11 +52,17 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Default transports: WebSocket when available, HTTP polling as a
-    // fallback on networks that block WebSocket.
+    // Try WebSocket first (one fast connection on phones) and fall back to
+    // HTTP polling on networks that block WebSocket. Short reconnect delays
+    // make a dropped connection come back almost at once.
     const s = io(API_URL, {
       withCredentials: true,
       auth: {},
+      transports: ["websocket", "polling"],
+      tryAllTransports: true,
+      timeout: 15000,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 4000,
     });
 
     // Android WebView keeps the page "visible" while the app is in the
